@@ -1,0 +1,51 @@
+[
+  {
+    "file": "biblioteca-previa-markdown.png",
+    "feature": "Biblioteca e prévia Markdown",
+    "platform": "Web",
+    "alt": "Biblioteca do Arquivoteca com pastas à esquerda, documentos ao centro e a prévia do guia de inventário à direita.",
+    "caption": "A PWA apresenta a biblioteca de exemplo, com pastas, tags e prévia inline de um documento Markdown."
+  },
+  {
+    "file": "upload-recibo-em-andamento.png",
+    "feature": "Upload de recibo",
+    "platform": "Web",
+    "alt": "Pasta Recibos com uma barra de progresso que mostra o envio de Recibo de oficina.png e a verificação SHA-256.",
+    "caption": "O envio do recibo sintético pela PWA passa pela verificação de deduplicação antes de o Hub receber os chunks."
+  },
+  {
+    "file": "busca-fts5-previa-recibo.png",
+    "feature": "Busca FTS5 e prévia de imagem",
+    "platform": "Web",
+    "alt": "Busca por hemerocallis com um resultado destacado e o recibo sintético aberto na prévia de imagem.",
+    "caption": "A busca encontra a palavra hemerocallis extraída do recibo e apresenta a prévia da imagem correspondente."
+  },
+  {
+    "file": "ocr-tesseract-texto-extraido.png",
+    "feature": "Texto extraído pelo Tesseract",
+    "platform": "Web",
+    "alt": "Painel OCR e Tags com o motor tesseract(eng), a data, o valor e o texto extraído do recibo.",
+    "caption": "Após o processamento, o painel identifica o Tesseract e mostra o texto indexado no SQLite FTS5, junto da data e do valor detectados."
+  },
+  {
+    "file": "versoes-cache-offline.png",
+    "feature": "Versões e cache offline",
+    "platform": "Web",
+    "alt": "Contrato sintético marcado como Offline, com duas versões visíveis e opção de restaurar a primeira.",
+    "caption": "O contrato de exemplo mantém duas versões no Hub. Uma cópia da versão atual foi guardada no cache local pelo comando Manter offline."
+  },
+  {
+    "file": "compartilhamento-temporario.png",
+    "feature": "Compartilhamento temporário",
+    "platform": "Web",
+    "alt": "Painel de compartilhamento com um link temporário de leitura marcado como protegido por senha.",
+    "caption": "O painel lista um compartilhamento temporário de leitura do contrato sintético, criado com senha e revogado ao concluir a captura."
+  },
+  {
+    "file": "redundancia-dry-run.png",
+    "feature": "Redundância em dry-run",
+    "platform": "Web",
+    "alt": "Painel do Homelab na aba Redundância Nuvem, com adaptador dry_run e seis blobs processados.",
+    "caption": "O painel mostra o estado real da fila com o adaptador de teste dry_run. Os seis blobs foram conferidos no Hub de demonstração."
+  }
+]

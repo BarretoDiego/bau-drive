@@ -2,6 +2,52 @@
 
 Nuvem privada de arquivos e documentos para um Homelab. O Hub armazena arquivos por SHA-256, mantém versões e lixeira e indexa texto com SQLite FTS5. A PWA e o app Expo acessam o servidor sob demanda e guardam cópias offline por escolha do usuário. Licença [GNU AGPL-3.0-or-later](LICENSE).
 
+## Arquivoteca em execução
+
+Capturas da PWA 0.1.0 com arquivos sintéticos no Hub local. O procedimento, o commit capturado e as telas pendentes estão no [guia de reprodução](docs/screenshots/README.md). O Portal pode ler o [manifesto de capturas](docs/screenshots/manifest.json).
+
+### Biblioteca e prévia Markdown
+
+![Biblioteca do Arquivoteca com pastas à esquerda, documentos ao centro e a prévia do guia de inventário à direita.](docs/screenshots/biblioteca-previa-markdown.png)
+
+A PWA apresenta a biblioteca de exemplo, com pastas, tags e prévia inline de um documento Markdown.
+
+### Upload de recibo
+
+![Pasta Recibos com uma barra de progresso que mostra o envio de Recibo de oficina.png e a verificação SHA-256.](docs/screenshots/upload-recibo-em-andamento.png)
+
+O envio do recibo sintético pela PWA passa pela verificação de deduplicação antes de o Hub receber os chunks.
+
+### Busca FTS5 e prévia de imagem
+
+![Busca por hemerocallis com um resultado destacado e o recibo sintético aberto na prévia de imagem.](docs/screenshots/busca-fts5-previa-recibo.png)
+
+A busca encontra a palavra hemerocallis extraída do recibo e apresenta a prévia da imagem correspondente.
+
+### Texto extraído pelo Tesseract
+
+![Painel OCR e Tags com o motor tesseract(eng), a data, o valor e o texto extraído do recibo.](docs/screenshots/ocr-tesseract-texto-extraido.png)
+
+Após o processamento, o painel identifica o Tesseract e mostra o texto indexado no SQLite FTS5, junto da data e do valor detectados.
+
+### Versões e cache offline
+
+![Contrato sintético marcado como Offline, com duas versões visíveis e opção de restaurar a primeira.](docs/screenshots/versoes-cache-offline.png)
+
+O contrato de exemplo mantém duas versões no Hub. Uma cópia da versão atual foi guardada no cache local pelo comando Manter offline.
+
+### Compartilhamento temporário
+
+![Painel de compartilhamento com um link temporário de leitura marcado como protegido por senha.](docs/screenshots/compartilhamento-temporario.png)
+
+O painel lista um compartilhamento temporário de leitura do contrato sintético, criado com senha e revogado ao concluir a captura.
+
+### Redundância em dry-run
+
+![Painel do Homelab na aba Redundância Nuvem, com adaptador dry_run e seis blobs processados.](docs/screenshots/redundancia-dry-run.png)
+
+O painel mostra o estado real da fila com o adaptador de teste dry_run. Os seis blobs foram conferidos no Hub de demonstração.
+
 ## Rodar o Hub
 
 Use Node.js 22.13 ou posterior, npm e, para OCR e visualização de PDF, Poppler e Tesseract com `por` e `eng`.
