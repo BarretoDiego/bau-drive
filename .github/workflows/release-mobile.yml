@@ -34,7 +34,8 @@ jobs:
         env:
           TARGET: ${{ inputs.target }}
         run: |
-          test -n "$EXPO_TOKEN" && test -n "$EAS_PROJECT_ID"
+          test -n "$EXPO_TOKEN"
+          test -n "$EAS_PROJECT_ID"
           case "$TARGET" in
             android-aab) platform=android; profile=production ;;
             android-apk) platform=android; profile=preview ;;

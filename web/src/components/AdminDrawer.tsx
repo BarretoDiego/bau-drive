@@ -250,12 +250,12 @@ export function AdminDrawer({ client, onClose, pairingOnly = false }: AdminDrawe
               <strong>Licença:</strong> GNU Affero General Public License v3.0 ou posterior (<code>AGPL-3.0-or-later</code>).
               100% gratuito e open source.
             </div>
-            <div>
-              <strong>Autor:</strong> Diego Barreto (<a href="https://github.com/BarretoDiego" target="_blank" rel="noreferrer" style={{ color: "var(--accent)" }}>github.com/BarretoDiego</a>)
-            </div>
-            <div className="muted">
-              Zero telemetria, zero anúncios e zero servidores centrais. Todos os documentos trafegam diretamente entre
-              seus aparelhos e o seu homelab. Consulte <code>PRIVACY_POLICY.md</code> e <code>THIRD-PARTY-NOTICES.md</code> no repositório.
+            <div>Autor: Diego Barreto</div>
+            <div className="row">
+              <a href="https://github.com/BarretoDiego/arquivoteca" target="_blank" rel="noreferrer">Código-fonte</a>
+              <a href="https://github.com/BarretoDiego/arquivoteca/blob/main/LICENSE" target="_blank" rel="noreferrer">Licença AGPL</a>
+              <a href="https://github.com/BarretoDiego/arquivoteca/blob/main/THIRD-PARTY-NOTICES.md" target="_blank" rel="noreferrer">Licenças de terceiros</a>
+              <a href="https://github.com/BarretoDiego/arquivoteca/blob/main/PRIVACY_POLICY.md" target="_blank" rel="noreferrer">Privacidade</a>
             </div>
           </div>
         )}
