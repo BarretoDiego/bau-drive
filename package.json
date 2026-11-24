@@ -1,0 +1,25 @@
+{
+  "name": "arquivoteca",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Nuvem privada de arquivos e documentos com OCR, deduplicação SHA-256, versionamento e FTS5, integrada à Tailscale e ao Homelab (GNU AGPL-3.0-or-later).",
+  "license": "AGPL-3.0-or-later",
+  "author": "Diego Barreto <https://github.com/BarretoDiego>",
+  "workspaces": [
+    "server",
+    "web"
+  ],
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "dev:server": "npm --workspace server run dev",
+    "dev:web": "npm --workspace web run dev",
+    "build": "npm --workspace server run build && npm --workspace web run build",
+    "typecheck": "npm --workspace server run typecheck && npm --workspace web run typecheck && npm --prefix mobile run typecheck",
+    "test": "npm --workspace server run test",
+    "verify:vector": "npm --workspace server run verify:vector && npm --prefix mobile run test:pairing && tsx scripts/verify-web-vector.ts",
+    "lint:hygiene": "node scripts/check-hygiene.mjs",
+    "build:mobile": "npm --prefix mobile run build"
+  }
+}

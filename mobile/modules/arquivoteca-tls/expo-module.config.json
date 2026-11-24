@@ -1,0 +1,5 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": { "modules": ["ArquivotecaTlsModule"] },
+  "android": { "modules": ["dev.barreto.arquivotecatls.ArquivotecaTlsModule"] }
+}

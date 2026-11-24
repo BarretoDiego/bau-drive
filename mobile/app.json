@@ -1,0 +1,65 @@
+{
+  "expo": {
+    "name": "Arquivoteca",
+    "slug": "arquivoteca",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "scheme": "arquivoteca",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "splash": {
+      "backgroundColor": "#14161a"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "dev.barreto.arquivoteca",
+      "infoPlist": {
+        "NSCameraUsageDescription": "A câmera é usada para ler o QR Code de pareamento v2 e digitalizar documentos para o seu servidor Arquivoteca.",
+        "NSPhotoLibraryUsageDescription": "Acesso às fotos para enviar imagens de recibos e documentos para o seu homelab Arquivoteca.",
+        "NSLocalNetworkUsageDescription": "Permite conectar-se ao seu servidor Arquivoteca na rede local ou Tailscale."
+      }
+    },
+    "android": {
+      "package": "dev.barreto.arquivoteca",
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.INTERNET"
+      ],
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": false,
+          "data": [
+            {
+              "scheme": "arquivoteca",
+              "host": "pair"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
+        }
+      ]
+    },
+    "extra": {
+      "appFlavor": "store",
+      "demoModeAvailable": true,
+      "license": "AGPL-3.0-or-later",
+      "repositoryUrl": "https://github.com/BarretoDiego/arquivoteca"
+    },
+    "platforms": [
+      "ios",
+      "android"
+    ],
+    "plugins": [
+      [
+        "expo-camera",
+        {
+          "recordAudioAndroid": false
+        }
+      ],
+      "expo-secure-store"
+    ]
+  }
+}
