@@ -1,0 +1,11 @@
+{
+	auto_https disable_redirects
+}
+
+{$ARQUIVOTECA_FQDN}:{$ARQUIVOTECA_HTTPS_PORT:8520} {
+	bind {$HEADSCALE_MESH_IP}
+	tls {
+		dns cloudflare {env.CLOUDFLARE_API_TOKEN}
+	}
+	reverse_proxy 127.0.0.1:4520
+}

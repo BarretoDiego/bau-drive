@@ -1,0 +1,44 @@
+name: Build mobile release
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Signed build to create in EAS
+        type: choice
+        options: [android-aab, android-apk, ios-ipa]
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      EAS_PROJECT_ID: ${{ vars.EAS_PROJECT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run test:pairing
+      - name: Create signed build
+        env:
+          TARGET: ${{ inputs.target }}
+        run: |
+          test -n "$EXPO_TOKEN" && test -n "$EAS_PROJECT_ID"
+          case "$TARGET" in
+            android-aab) platform=android; profile=production ;;
+            android-apk) platform=android; profile=preview ;;
+            ios-ipa) platform=ios; profile=production ;;
+            *) exit 2 ;;
+          esac
+          npx --yes eas-cli build --platform "$platform" --profile "$profile" --non-interactive
