@@ -111,7 +111,7 @@ export async function createArquivotecaServer(config: ServerConfig): Promise<Arq
   redundancy.start();
 
   if (config.demoMode) {
-    await seedDemoLibrary({ storage, ocr, sharing, redundancy });
+    await seedDemoLibrary({ storage, ocr, sharing, redundancy, waitForOcr: config.ocrEnabled });
   }
 
   const startedAt = Date.now();

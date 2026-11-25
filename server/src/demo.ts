@@ -12,6 +12,7 @@ export async function seedDemoLibrary(deps: {
   ocr: OcrQueueWorker;
   sharing: SharingService;
   redundancy: RedundancyWorker;
+  waitForOcr: boolean;
 }): Promise<void> {
   if (deps.storage.listDocuments().length > 0) return;
 
@@ -141,5 +142,5 @@ export async function seedDemoLibrary(deps: {
     friendLabel: "Amigos Tailscale",
   });
 
-  await deps.ocr.drain(10_000);
+  if (deps.waitForOcr) await deps.ocr.drain(10_000);
 }

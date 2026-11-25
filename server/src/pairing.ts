@@ -266,10 +266,10 @@ export class PairingManager {
   }
 
   submitClaim(input: {
-    secret: string;
-    device: string;
-    platform: string;
-    nonce: string;
+    secret: unknown;
+    device: unknown;
+    platform: unknown;
+    nonce: unknown;
     clientIp: string;
   }):
     | { ok: true; requestId: string; code: string; expiresInSec: number }
@@ -278,10 +278,9 @@ export class PairingManager {
     if (!this.claimLimiter.allow(input.clientIp, 10, 60_000)) {
       return { ok: false, status: 429, error: "rate_limited" };
     }
-    const secret = input.secret?.trim().toLowerCase();
-    const nonce = input.nonce?.trim().toLowerCase();
-    const device = input.device?.trim();
-    const platform = (input.platform?.trim() || "unknown").slice(0, 32);
+    const secret = typeof input.secret === "string" ? input.secret.trim().toLowerCase() : "";
+    const nonce = typeof input.nonce === "string" ? input.nonce.trim().toLowerCase() : "";
+    const device = typeof input.device === "string" ? input.device.trim() : "";
 
     if (!secret || !SECRET_HEX_RE.test(secret)) {
       return { ok: false, status: 400, error: "invalid_secret" };
@@ -292,6 +291,10 @@ export class PairingManager {
     if (!device || device.length > 80) {
       return { ok: false, status: 400, error: "invalid_device" };
     }
+    if (typeof input.platform !== "string") {
+      return { ok: false, status: 400, error: "invalid_platform" };
+    }
+    const platform = (input.platform.trim() || "unknown").slice(0, 32);
 
     const session = this.sessions.get(secret);
     if (!session) {
