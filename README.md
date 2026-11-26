@@ -50,17 +50,17 @@ O painel mostra o estado real da fila com o adaptador de teste dry_run. Os seis 
 
 ## Rodar o Hub
 
-Use Node.js 22.13 ou posterior, npm e, para OCR e visualização de PDF, Poppler e Tesseract com `por` e `eng`.
+Compile o serviço com Rust 1.96 e a PWA com Node.js 22.13 ou posterior e npm. Para OCR e visualização de PDF, instale Poppler e Tesseract com `por` e `eng`.
 
 ```sh
 npm ci
 npm run build
-node --env-file-if-exists=.env server/dist/index.js
+npm start
 ```
 
 Abra `http://127.0.0.1:4520` no próprio Homelab. O painel **Administrar pareamento no Homelab** gera convites e permite comparar o código de seis dígitos antes de aprovar o aparelho. A partir de outra máquina, use o navegador no Homelab ou um túnel SSH local para o painel. Os convidados recebem apenas a permissão das pastas e arquivos compartilhados. O Hub responde em `/healthz` e `/.well-known/suite-service.json`.
 
-Como alternativa em Linux, `docker compose up -d --build` usa a rede do host e mantém o bind em `127.0.0.1:4520`. O volume `arquivoteca-data` guarda banco, blobs e tokens em hash. Para rodar diretamente com systemd, crie o usuário de serviço `arquivoteca`, instale o build em `/opt/arquivoteca` e use a [unit de exemplo](deploy/arquivoteca.service). A configuração opcional segue [.env.example](.env.example).
+Como alternativa em Linux, `docker compose up -d --build` usa a rede do host e mantém o bind em `127.0.0.1:4520`. O volume `arquivoteca-data` guarda banco, blobs e tokens em hash. Para rodar diretamente com systemd, crie o usuário de serviço `arquivoteca`, instale o build em `/opt/arquivoteca` com o binário Rust compilado e use a [unit de exemplo](deploy/arquivoteca.service). A configuração opcional segue [.env.example](.env.example).
 
 ## Armazenamento
 
@@ -98,6 +98,9 @@ npm run build
 npm run build:mobile
 npm test
 npm run verify:vector
+npm run test:parity
 ```
+
+O teste de paridade inicia os serviços em loopback e usa dados temporários. Com rclone no PATH, `BAU_TEST_RCLONE=1 npm run test:parity` também verifica o adaptador crypt em um destino local. Depois de compilar, `npm run benchmark:backend` compara o serviço Rust com a linha de base Node em três execuções locais.
 
 O [workflow mobile](.github/workflows/release-mobile.yml) gera builds assinadas sob acionamento manual, após configurar o projeto EAS e as credenciais de build. Consulte [Privacidade](PRIVACY_POLICY.md), [Contribuição](CONTRIBUTING.md) e [Licenças de terceiros](THIRD-PARTY-NOTICES.md).
