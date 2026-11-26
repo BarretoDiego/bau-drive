@@ -48,7 +48,7 @@ describe("Arquivoteca E2E (Storage, Dedup, Versioning, Range, OCR/FTS5, Sharing,
       const manifestRes = await runtime.app.inject({ method: "GET", url: "/.well-known/suite-service.json" });
       assert.equal(manifestRes.statusCode, 200);
       const manifest = manifestRes.json();
-      assert.equal(manifest.suite, "barreto-suite");
+      assert.equal(manifest.suite, "selfstream");
       assert.equal(manifest.schemaVersion, 1);
       assert.equal(manifest.app, "arquivoteca");
       assert.equal(manifest.pairing.version, 2);

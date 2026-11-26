@@ -232,7 +232,7 @@ export async function createArquivotecaServer(config: ServerConfig): Promise<Arq
 
   app.get("/.well-known/suite-service.json", async () => {
     return {
-      suite: "barreto-suite",
+      suite: "selfstream",
       schemaVersion: 1,
       app: "arquivoteca",
       displayName: "Arquivoteca",

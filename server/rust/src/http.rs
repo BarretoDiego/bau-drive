@@ -170,7 +170,7 @@ async fn health(State(app): State<App>) -> ApiJson<Value> {
 
 async fn manifest() -> ApiJson<Value> {
     ApiJson(json!({
-        "suite": "barreto-suite", "schemaVersion": 1, "app": "arquivoteca", "displayName": "Arquivoteca",
+        "suite": "selfstream", "schemaVersion": 1, "app": "arquivoteca", "displayName": "Arquivoteca",
         "version": VERSION, "pairing": {"version": 2, "scheme": "arquivoteca://pair", "claimPath": "/v1/pair/claim"},
         "capabilities": CAPABILITIES, "healthPath": "/healthz", "license": "AGPL-3.0-or-later",
         "minClientVersion": "0.1.0", "links": {"repository": "https://github.com/BarretoDiego/arquivoteca"},
