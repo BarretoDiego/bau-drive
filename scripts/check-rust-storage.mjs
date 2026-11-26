@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout } from "node:timers/promises";
 import { createArquivotecaServer } from "../server/src/app.ts";
 import { loadConfig } from "../server/src/config.ts";
+import { PairingManager, computeVerificationCode } from "../server/src/pairing.ts";
+import { parsePairingUri } from "../shared/routes.mjs";
 
 const directory = mkdtempSync(join(tmpdir(), "baud-parity-"));
 const legacy = await createArquivotecaServer(loadConfig({
@@ -155,6 +157,51 @@ try {
   assert.equal((await fetch(address + path + "/restore", { method: "POST", headers })).status, 200);
   assert.equal((await (await fetch(address + query, { headers })).json()).results.length, 1);
 
+  const encoded = { ...headers, "content-type": "application/json" };
+  const start = (urls, fp) => fetch(address + "/v1/admin/pair/start", {
+    method: "POST", headers: encoded, body: JSON.stringify({ name: "Baú Fixture", urls, fp }),
+  });
+  assert.equal((await start(["https://100.64.0.20:8520"])).status, 400);
+  const started = await start(["https://bau.mesh.example.test:8520"]);
+  assert.equal(started.status, 200);
+  const invite = await started.json();
+  assert.deepEqual(parsePairingUri(invite.uri).urls, ["https://bau.mesh.example.test:8520"]);
+  const png = Buffer.from(invite.qrDataUrl.split(",")[1], "base64");
+  assert.equal(png.subarray(1, 4).toString(), "PNG");
+  assert.equal(png.readUInt32BE(16), 280);
+  const nonce = "0123456789abcdef";
+  const claimResponse = await fetch(address + "/v1/pair/claim", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ secret: invite.secret, nonce, device: "Fixture Rust", platform: "android" }),
+  });
+  assert.equal(claimResponse.status, 202);
+  const claim = await claimResponse.json();
+  assert.equal(claim.code, computeVerificationCode(invite.secret, nonce));
+  const pendingRequests = await (await fetch(address + "/v1/admin/pair/requests", { headers })).json();
+  assert.equal(pendingRequests.requests[0].requestId, claim.requestId);
+  const approved = await fetch(address + "/v1/admin/pair/approve", {
+    method: "POST", headers: encoded,
+    body: JSON.stringify({ requestId: claim.requestId, role: "friend", friendLabel: "Fixture" }),
+  });
+  assert.equal(approved.status, 200);
+  const claimUrl = address + "/v1/pair/claim/" + claim.requestId;
+  const claimHeaders = { "x-pair-secret": invite.secret };
+  const delivery = await fetch(claimUrl, { headers: claimHeaders });
+  assert.equal(delivery.headers.get("cache-control"), "no-store");
+  const received = await delivery.json();
+  assert.equal(received.status, "approved");
+  assert.equal(received.role, "friend");
+  assert.ok(!readFileSync(join(directory, "devices.json"), "utf8").includes(received.token));
+  const pairedByRust = new PairingManager(directory).authenticateBearer("Bearer " + received.token);
+  assert.equal(pairedByRust.id, received.deviceId);
+  await fetch(claimUrl + "/ack", { method: "POST", headers: claimHeaders });
+  assert.deepEqual(await (await fetch(claimUrl, { headers: claimHeaders })).json(), { status: "expired" });
+  const revoke = await fetch(address + "/v1/admin/devices/" + received.deviceId, { method: "DELETE", headers });
+  assert.equal(revoke.status, 200);
+  assert.equal((await fetch(address + "/v1/pair", {
+    headers: { authorization: "Bearer " + received.token },
+  })).status, 401);
+
   const ticketResponse = await fetch(address + path + "/stream-ticket", { method: "POST", headers });
   assert.equal(ticketResponse.status, 200);
   const ticket = await ticketResponse.json();
@@ -162,7 +209,7 @@ try {
   assert.equal((await fetch(link)).status, 200);
   assert.equal(legacy.pairing.revokeDevice(owner.device.id), true);
   assert.equal((await fetch(link)).status, 401);
-  console.log(`Baú matched ${reads.length} HTTP reads on Node-created data. Node read the Rust version and Rust resumed a Node upload without duplicating a version and honored device revocation.`);
+  console.log(`Baú matched ${reads.length} HTTP reads on Node-created data. Node read the Rust version and Rust resumed a Node upload without duplicating a version and verified bidirectional pairing compatibility.`);
 } finally {
   if (service && service.exitCode === null && service.signalCode === null) {
     const finished = once(service, "exit");

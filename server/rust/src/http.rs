@@ -27,8 +27,8 @@ use crate::{
     upload_http::direct_upload,
 };
 
-const VERSION: &str = env!("CARGO_PKG_VERSION");
-const CAPABILITIES: [&str; 10] = [
+pub(crate) const VERSION: &str = env!("CARGO_PKG_VERSION");
+pub(crate) const CAPABILITIES: [&str; 10] = [
     "content-addressed-storage",
     "sha256-dedup",
     "versioning",
@@ -43,6 +43,8 @@ const CAPABILITIES: [&str; 10] = [
 
 #[derive(Clone)]
 pub(crate) struct App {
+    pub(crate) pairing: Arc<Mutex<crate::pairing::Pairing>>,
+    pub(crate) pairing_config: crate::pairing_http::PairingConfig,
     pub(crate) db: Database,
     pub(crate) directory: PathBuf,
     pub(crate) redundancy: RedundancySettings,
@@ -59,11 +61,14 @@ struct Ticket {
 }
 
 pub(crate) fn router(directory: &Path) -> StoreResult<Router> {
+    let devices = device_file(directory);
     let app = App {
+        pairing: Arc::new(Mutex::new(crate::pairing::Pairing::new(devices.clone()))),
+        pairing_config: crate::pairing_http::PairingConfig::from_environment(),
         db: Database::open(directory)?,
         directory: directory.to_owned(),
         redundancy: RedundancySettings::from_environment(),
-        device_store: device_file(directory),
+        device_store: devices,
         tickets: Arc::new(Mutex::new(HashMap::new())),
         started: Instant::now(),
     };
@@ -99,6 +104,7 @@ pub(crate) fn router(directory: &Path) -> StoreResult<Router> {
 
     Ok(Router::new()
         .merge(crate::resume_http::routes())
+        .merge(crate::pairing_http::routes())
         .route("/healthz", get(health))
         .route("/.well-known/suite-service.json", get(manifest))
         .route("/v1/documents", get(list_documents))
@@ -308,13 +314,18 @@ async fn stream_ticket(
 }
 
 pub(crate) async fn require_device(app: &App, headers: &HeaderMap) -> ApiResult<Device> {
-    authenticate(&app.device_store, headers)
+    let device = authenticate(&app.device_store, headers)
         .await
         .ok_or(ApiError {
             status: StatusCode::UNAUTHORIZED,
             code: "unauthorized".to_owned(),
             message: Some("Pareamento v2 necessário (Bearer token)."),
-        })
+        })?;
+    crate::pairing_http::pair(app, |pair| {
+        pair.seen(&device.id);
+        Ok(())
+    })?;
+    Ok(device)
 }
 
 async fn require_stream_device(
@@ -398,6 +409,11 @@ impl ApiError {
             code: code.into(),
             message: None,
         }
+    }
+
+    pub(crate) fn with_message(mut self, message: &'static str) -> Self {
+        self.message = Some(message);
+        self
     }
 
     pub(crate) fn not_found(code: impl Into<String>) -> Self {

@@ -6,19 +6,28 @@ use std::{
 use axum::http::{HeaderMap, header};
 use chrono::{DateTime, Utc};
 use rusqlite::{Connection, params};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
 
 use crate::db::StoreResult;
 
-#[derive(Clone, Deserialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Device {
     pub(crate) id: String,
-    role: String,
-    token_hash: String,
-    friend_label: Option<String>,
+    #[serde(default)]
+    pub(crate) name: String,
+    #[serde(default)]
+    pub(crate) platform: String,
+    pub(crate) role: String,
+    pub(crate) token_hash: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) friend_label: Option<String>,
+    #[serde(default)]
+    pub(crate) created_at: String,
+    #[serde(default)]
+    pub(crate) last_seen_at: String,
 }
 
 impl Device {

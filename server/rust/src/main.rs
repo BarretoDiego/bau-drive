@@ -6,6 +6,8 @@ mod document_write;
 mod documents;
 mod folders;
 mod http;
+mod pairing;
+mod pairing_http;
 mod resume_http;
 mod search;
 mod stream;
@@ -33,9 +35,12 @@ async fn main() -> Result<(), Box<dyn Error>> {
         "Baú Rust candidate listening on http://{}",
         listener.local_addr()?
     );
-    axum::serve(listener, router)
-        .with_graceful_shutdown(shutdown())
-        .await?;
+    axum::serve(
+        listener,
+        router.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown())
+    .await?;
     Ok(())
 }
 
