@@ -15,7 +15,7 @@ use crate::{
     http::{ApiError, ApiJson, ApiResult, App, require_device},
 };
 
-const UPLOAD_LIMIT: usize = 64 * 1024 * 1024;
+pub(crate) const UPLOAD_LIMIT: usize = 64 * 1024 * 1024;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -62,12 +62,7 @@ pub(crate) async fn direct_upload(
         let upload: JsonUpload = serde_json::from_slice(&bytes)
             .map_err(|_| ApiError::new(StatusCode::BAD_REQUEST, "content_required"))?;
         let contents = if let Some(encoded) = upload.content_base64 {
-            let encoded: String = encoded.chars().filter(|ch| !ch.is_whitespace()).collect();
-            general_purpose::STANDARD
-                .decode(&encoded)
-                .or_else(|_| general_purpose::STANDARD_NO_PAD.decode(&encoded))
-                .or_else(|_| general_purpose::URL_SAFE_NO_PAD.decode(&encoded))
-                .map_err(|_| ApiError::new(StatusCode::BAD_REQUEST, "invalid_base64"))?
+            decode_base64(&encoded)?
         } else if let Some(text) = upload.content_text {
             text.into_bytes()
         } else {
@@ -107,7 +102,7 @@ pub(crate) async fn direct_upload(
     Ok((StatusCode::CREATED, ApiJson(result)))
 }
 
-fn header_text(headers: &HeaderMap, name: &str) -> Option<String> {
+pub(crate) fn header_text(headers: &HeaderMap, name: &str) -> Option<String> {
     headers
         .get(name)?
         .to_str()
@@ -141,4 +136,13 @@ pub(crate) fn guess_mime_type(name: &str, provided: &str) -> String {
         _ => "application/octet-stream",
     }
     .to_owned()
+}
+
+pub(crate) fn decode_base64(encoded: &str) -> ApiResult<Vec<u8>> {
+    let clean: String = encoded.chars().filter(|ch| !ch.is_whitespace()).collect();
+    general_purpose::STANDARD
+        .decode(&clean)
+        .or_else(|_| general_purpose::STANDARD_NO_PAD.decode(&clean))
+        .or_else(|_| general_purpose::URL_SAFE_NO_PAD.decode(&clean))
+        .map_err(|_| ApiError::new(StatusCode::BAD_REQUEST, "invalid_base64"))
 }

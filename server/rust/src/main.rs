@@ -4,8 +4,10 @@ mod db;
 mod document_write;
 mod documents;
 mod http;
+mod resume_http;
 mod stream;
 mod upload_http;
+mod uploads;
 
 use std::{env, error::Error, path::PathBuf};
 

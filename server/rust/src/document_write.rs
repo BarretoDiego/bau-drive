@@ -5,7 +5,7 @@ use serde::Serialize;
 
 use crate::{
     auth::{Device, friend_scope},
-    blobs::{StagedBlob, publish_blob},
+    blobs::{Blob, StagedBlob, publish_blob},
     db::{Database, StorageError, StoreResult, iso_now},
     documents::{self, Document, Version},
 };
@@ -75,79 +75,109 @@ pub(crate) fn write_document(
             return Ok(None);
         }
         let blob = publish_blob(&tx, directory, staged, &write.mime)?;
-        let now = iso_now();
-        let existing: Option<(String, u64)> = if let Some(id) = write.document_id.as_ref() {
-            tx.query_row("SELECT id,current_version FROM documents WHERE id=?1", [id], |row| {
-                Ok((row.get(0)?, row.get(1)?))
-            }).optional()?
-        } else {
-            tx.query_row(
-                "SELECT id,current_version FROM documents
-                 WHERE name=?1 AND COALESCE(folder_id,'')=COALESCE(?2,'') AND trashed_at IS NULL",
-                params![write.file_name, write.folder_id],
-                |row| Ok((row.get(0)?, row.get(1)?)),
-            ).optional()?
-        };
-
-        let is_new_version = existing.is_some();
-        let (id, version) = if let Some((id, current)) = existing {
-            let next = current.checked_add(1).ok_or(StorageError::Inconsistent)?;
-            tx.execute(
-                "UPDATE documents SET mime_type=?1,size_bytes=?2,current_version=?3,current_sha256=?4,
-                 ocr_status='queued',ocr_error=NULL,updated_at=?5,trashed_at=NULL WHERE id=?6",
-                params![write.mime, blob.size, next, blob.digest, now, id],
-            )?;
-            (id, next)
-        } else {
-            let id = id_for("doc");
-            tx.execute(
-                "INSERT INTO documents(id,folder_id,name,mime_type,size_bytes,current_sha256,created_by_device,created_at,updated_at)
-                 VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?8)",
-                params![id, write.folder_id, write.file_name, write.mime, blob.size, blob.digest, device.id, now],
-            )?;
-            (id, 1)
-        };
-        let note = write.change_note.unwrap_or_else(|| {
-            if is_new_version { format!("Versão {version}") } else { "Upload inicial".to_owned() }
-        });
-        tx.execute(
-            "INSERT INTO document_versions(id,document_id,version_number,sha256,size_bytes,mime_type,change_note,created_by_device,created_at)
-             VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)",
-            params![id_for("ver"), id, version, blob.digest, blob.size, write.mime, note, device.id, now],
-        )?;
-        tx.execute("UPDATE blobs SET ref_count=ref_count+1 WHERE sha256=?1", [&blob.digest])?;
-        add_manual_tags(&tx, &id, &write.tags, &now)?;
-        reindex_document(&tx, &id)?;
-
-        let document = documents::document(&tx, &id)?.ok_or(StorageError::Inconsistent)?;
-        let saved_version = documents::versions(&tx, &id)?.into_iter().next().ok_or(StorageError::Inconsistent)?;
-        let ocr_job_id = id_for("ocr");
-        tx.execute(
-            "INSERT INTO ocr_jobs(id,document_id,version_number,sha256,mime_type,created_at,updated_at)
-             VALUES(?1,?2,?3,?4,?5,?6,?6)",
-            params![ocr_job_id, id, version, blob.digest, write.mime, now],
-        )?;
-        let suffix = if settings.encrypted { ".enc" } else { "" };
-        let remote = format!("blobs/{}/{}/{}{suffix}", &blob.digest[..2], &blob.digest[2..4], blob.digest);
-        tx.execute(
-            "INSERT OR IGNORE INTO redundancy_jobs(id,sha256,document_id,adapter,remote_path,encrypted,dry_run,created_at,updated_at)
-             VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?8)",
-            params![id_for("red"), blob.digest, id, settings.adapter, remote, settings.encrypted, settings.dry_run, now],
-        )?;
-        let redundancy_job_id = tx.query_row(
-            "SELECT id FROM redundancy_jobs WHERE sha256=?1 AND adapter=?2 AND remote_path=?3",
-            params![blob.digest, settings.adapter, remote],
-            |row| row.get(0),
-        )?;
+        let result = save_version(&tx, device, write, blob, settings)?;
         tx.commit()?;
-        Ok(Some(SavedDocument {
-            document,
-            version: saved_version,
-            deduplicated: blob.deduplicated,
-            is_new_version,
-            ocr_job_id,
-            redundancy_job_id,
-        }))
+        Ok(Some(result))
+    })
+}
+
+pub(crate) fn save_version(
+    conn: &Connection,
+    device: &Device,
+    write: DocumentWrite,
+    blob: Blob,
+    settings: &RedundancySettings,
+) -> StoreResult<SavedDocument> {
+    let now = iso_now();
+    let existing: Option<(String, u64)> = if let Some(id) = write.document_id.as_ref() {
+        conn.query_row(
+            "SELECT id,current_version FROM documents WHERE id=?1",
+            [id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?
+    } else {
+        conn.query_row(
+            "SELECT id,current_version FROM documents
+             WHERE name=?1 AND COALESCE(folder_id,'')=COALESCE(?2,'') AND trashed_at IS NULL",
+            params![write.file_name, write.folder_id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?
+    };
+
+    let is_new_version = existing.is_some();
+    let (id, version) = if let Some((id, current)) = existing {
+        let next = current.checked_add(1).ok_or(StorageError::Inconsistent)?;
+        conn.execute(
+            "UPDATE documents SET mime_type=?1,size_bytes=?2,current_version=?3,current_sha256=?4,
+             ocr_status='queued',ocr_error=NULL,updated_at=?5,trashed_at=NULL WHERE id=?6",
+            params![write.mime, blob.size, next, blob.digest, now, id],
+        )?;
+        (id, next)
+    } else {
+        let id = id_for("doc");
+        conn.execute(
+            "INSERT INTO documents(id,folder_id,name,mime_type,size_bytes,current_sha256,created_by_device,created_at,updated_at)
+             VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?8)",
+            params![id, write.folder_id, write.file_name, write.mime, blob.size, blob.digest, device.id, now],
+        )?;
+        (id, 1)
+    };
+    let note = write.change_note.unwrap_or_else(|| {
+        if is_new_version {
+            format!("Versão {version}")
+        } else {
+            "Upload inicial".to_owned()
+        }
+    });
+    conn.execute(
+        "INSERT INTO document_versions(id,document_id,version_number,sha256,size_bytes,mime_type,change_note,created_by_device,created_at)
+         VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)",
+        params![id_for("ver"), id, version, blob.digest, blob.size, write.mime, note, device.id, now],
+    )?;
+    conn.execute(
+        "UPDATE blobs SET ref_count=ref_count+1 WHERE sha256=?1",
+        [&blob.digest],
+    )?;
+    add_manual_tags(conn, &id, &write.tags, &now)?;
+    reindex_document(conn, &id)?;
+
+    let document = documents::document(conn, &id)?.ok_or(StorageError::Inconsistent)?;
+    let saved_version = documents::versions(conn, &id)?
+        .into_iter()
+        .next()
+        .ok_or(StorageError::Inconsistent)?;
+    let ocr_job_id = id_for("ocr");
+    conn.execute(
+        "INSERT INTO ocr_jobs(id,document_id,version_number,sha256,mime_type,created_at,updated_at)
+         VALUES(?1,?2,?3,?4,?5,?6,?6)",
+        params![ocr_job_id, id, version, blob.digest, write.mime, now],
+    )?;
+    let suffix = if settings.encrypted { ".enc" } else { "" };
+    let remote = format!(
+        "blobs/{}/{}/{}{suffix}",
+        &blob.digest[..2],
+        &blob.digest[2..4],
+        blob.digest
+    );
+    conn.execute(
+        "INSERT OR IGNORE INTO redundancy_jobs(id,sha256,document_id,adapter,remote_path,encrypted,dry_run,created_at,updated_at)
+         VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?8)",
+        params![id_for("red"), blob.digest, id, settings.adapter, remote, settings.encrypted, settings.dry_run, now],
+    )?;
+    let redundancy_job_id = conn.query_row(
+        "SELECT id FROM redundancy_jobs WHERE sha256=?1 AND adapter=?2 AND remote_path=?3",
+        params![blob.digest, settings.adapter, remote],
+        |row| row.get(0),
+    )?;
+    Ok(SavedDocument {
+        document,
+        version: saved_version,
+        deduplicated: blob.deduplicated,
+        is_new_version,
+        ocr_job_id,
+        redundancy_job_id,
     })
 }
 
@@ -240,6 +270,6 @@ pub(crate) fn reindex_document(conn: &Connection, id: &str) -> StoreResult<()> {
     Ok(())
 }
 
-fn id_for(prefix: &str) -> String {
+pub(crate) fn id_for(prefix: &str) -> String {
     format!("{prefix}_{}", hex::encode(rand::random::<[u8; 8]>()))
 }

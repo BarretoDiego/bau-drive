@@ -98,6 +98,7 @@ pub(crate) fn router(directory: &Path) -> StoreResult<Router> {
         ]);
 
     Ok(Router::new()
+        .merge(crate::resume_http::routes())
         .route("/healthz", get(health))
         .route("/.well-known/suite-service.json", get(manifest))
         .route("/v1/documents", get(list_documents))
@@ -288,7 +289,7 @@ pub(crate) async fn require_device(app: &App, headers: &HeaderMap) -> ApiResult<
         .await
         .ok_or(ApiError {
             status: StatusCode::UNAUTHORIZED,
-            code: "unauthorized",
+            code: "unauthorized".to_owned(),
             message: Some("Pareamento v2 necessário (Bearer token)."),
         })
 }
@@ -361,17 +362,17 @@ async fn read_authorized<T: Send + 'static>(
 #[derive(Debug)]
 pub(crate) struct ApiError {
     status: StatusCode,
-    code: &'static str,
+    code: String,
     message: Option<&'static str>,
 }
 
 pub(crate) type ApiResult<T> = Result<T, ApiError>;
 
 impl ApiError {
-    pub(crate) fn new(status: StatusCode, code: &'static str) -> Self {
+    pub(crate) fn new(status: StatusCode, code: impl Into<String>) -> Self {
         Self {
             status,
-            code,
+            code: code.into(),
             message: None,
         }
     }

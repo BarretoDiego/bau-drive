@@ -88,6 +88,44 @@ try {
   const fromLegacy = await legacy.app.inject({ method: "GET", url: path, headers });
   assert.deepEqual(fromLegacy.json().versions[0], saved.version);
 
+  const pending = await legacy.app.inject({
+    method: "POST", url: "/v1/uploads", headers,
+    payload: { fileName: "Retomada.txt", totalSize: 9, changeNote: "Sesão anterior" },
+  });
+  assert.equal(pending.statusCode, 201, pending.body);
+  const uploadPath = "/v1/uploads/" + pending.json().session.id;
+  const parcial = await legacy.app.inject({
+    method: "PATCH", url: uploadPath,
+    headers: { ...headers, "content-type": "application/octet-stream", "upload-offset": "0" },
+    payload: Buffer.from("abcd"),
+  });
+  assert.equal(parcial.statusCode, 200, parcial.body);
+  const nodeSession = await legacy.app.inject({ method: "GET", url: uploadPath, headers });
+  const rustSession = await fetch(address + uploadPath, { headers });
+  assert.deepEqual(await rustSession.json(), nodeSession.json());
+
+  const chunk = (offset, body) => fetch(address + uploadPath, {
+    method: "PATCH",
+    headers: { ...headers, "content-type": "application/octet-stream", "upload-offset": String(offset) },
+    body,
+  });
+  const invalid = await chunk(0, "efghi");
+  assert.equal(invalid.status, 409);
+  assert.deepEqual(await invalid.json(), { error: "offset_mismatch: expected 4, got 0" });
+  const resumed = await chunk(4, "efghi");
+  assert.equal(resumed.status, 200);
+  assert.equal(resumed.headers.get("upload-offset"), "9");
+
+  const complete = () => fetch(address + uploadPath + "/complete", { method: "POST", headers });
+  const outcomes = await Promise.all([complete(), complete()]);
+  assert.deepEqual(outcomes.map((res) => res.status).sort(), [201, 409]);
+  const completed = await outcomes.find((res) => res.status === 201).json();
+  const rebuilt = await legacy.app.inject({
+    method: "GET", url: "/v1/documents/" + completed.document.id + "/content", headers,
+  });
+  assert.equal(rebuilt.body, "abcdefghi");
+  assert.equal(completed.version.changeNote, "Sesão anterior");
+
   const ticketResponse = await fetch(address + path + "/stream-ticket", { method: "POST", headers });
   assert.equal(ticketResponse.status, 200);
   const ticket = await ticketResponse.json();
@@ -95,7 +133,7 @@ try {
   assert.equal((await fetch(link)).status, 200);
   assert.equal(legacy.pairing.revokeDevice(owner.device.id), true);
   assert.equal((await fetch(link)).status, 401);
-  console.log(`Baú matched ${reads.length} HTTP reads on Node-created data. Node read the Rust version and Rust honored device revocation.`);
+  console.log(`Baú matched ${reads.length} HTTP reads on Node-created data. Node read the Rust version and Rust resumed a Node upload without duplicating a version and honored device revocation.`);
 } finally {
   if (service && service.exitCode === null && service.signalCode === null) {
     const finished = once(service, "exit");
