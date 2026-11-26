@@ -12,8 +12,10 @@ services:
       ARQUIVOTECA_HOST: 127.0.0.1
       ARQUIVOTECA_PORT: "4520"
       ARQUIVOTECA_DATA_DIR: /data
+    # Dados persistentes: volume nomeado por padrão; para um disco de dados dedicado
+    # defina ARQUIVOTECA_HOST_DATA_DIR=<SUITE_DATA_ROOT>/arquivoteca no .env (veja .env.example).
     volumes:
-      - arquivoteca-data:/data
+      - "${ARQUIVOTECA_HOST_DATA_DIR:-arquivoteca-data}:/data"
     restart: unless-stopped
 
 volumes:

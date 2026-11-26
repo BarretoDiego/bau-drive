@@ -62,6 +62,10 @@ Abra `http://127.0.0.1:4520` no próprio Homelab. O painel **Administrar pareame
 
 Como alternativa em Linux, `docker compose up -d --build` usa a rede do host e mantém o bind em `127.0.0.1:4520`. O volume `arquivoteca-data` guarda banco, blobs e tokens em hash. Para rodar diretamente com systemd, crie o usuário de serviço `arquivoteca`, instale o build em `/opt/arquivoteca` e use a [unit de exemplo](deploy/arquivoteca.service). A configuração opcional segue [.env.example](.env.example).
 
+## Armazenamento
+
+`ARQUIVOTECA_DATA_DIR` concentra os blobs deduplicados (`blobs/`), uploads em andamento (`uploads/`), `arquivoteca.sqlite` e `devices.json`. Em disco de dados dedicado, siga a convenção da suite (`docs/storage-layout.md` no workspace): `ARQUIVOTECA_DATA_DIR=<SUITE_DATA_ROOT>/arquivoteca` na execução nativa/systemd, ou `ARQUIVOTECA_HOST_DATA_DIR=<SUITE_DATA_ROOT>/arquivoteca` no Docker Compose (vazio mantém o volume nomeado). A unit systemd usa `ProtectSystem=strict` e `ProtectHome=true`: ao trocar o diretório, acrescente-o em `ReadWritePaths` com um drop-in (`systemctl edit arquivoteca`).
+
 ## Modo Easy (Tailscale)
 
 1. Conecte o Homelab e os aparelhos à tailnet. Habilite MagicDNS e HTTPS para o nó.
