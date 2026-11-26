@@ -10,6 +10,7 @@ mod pairing;
 mod pairing_http;
 mod resume_http;
 mod search;
+mod shares;
 mod stream;
 mod upload_http;
 mod uploads;

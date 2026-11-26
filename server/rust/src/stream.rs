@@ -60,6 +60,16 @@ fn parse_range(value: &str, total: u64) -> Option<ByteRange> {
     (start <= end && start < total).then_some(ByteRange { start, end })
 }
 
+pub(crate) fn range_is_valid(raw: Option<&HeaderValue>, size: u64) -> bool {
+    raw.is_none_or(|value| {
+        value
+            .to_str()
+            .ok()
+            .and_then(|text| parse_range(text, size))
+            .is_some()
+    })
+}
+
 pub(crate) async fn serve_blob(
     blob: VersionBlob,
     headers: &HeaderMap,

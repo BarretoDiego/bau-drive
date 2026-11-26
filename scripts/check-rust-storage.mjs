@@ -202,6 +202,41 @@ try {
     headers: { authorization: "Bearer " + received.token },
   })).status, 401);
 
+  const sharePayload = {
+    targetType: "document", targetId: document.id, kind: "temp_link",
+    password: "fixture-password", maxDownloads: 1,
+  };
+  const oldShare = await legacy.app.inject({
+    method: "POST", url: "/v1/shares", headers, payload: sharePayload,
+  });
+  assert.equal(oldShare.statusCode, 201, oldShare.body);
+  const publicPath = oldShare.json().publicPath;
+  const protectedUrl = address + publicPath;
+  const passwordHeaders = { "x-share-password": sharePayload.password };
+  const oldPublic = await legacy.app.inject({ method: "GET", url: publicPath, headers: passwordHeaders });
+  assert.deepEqual(await (await fetch(protectedUrl, { headers: passwordHeaders })).json(), oldPublic.json());
+  assert.equal((await fetch(protectedUrl)).status, 401);
+  assert.equal((await fetch(protectedUrl, { headers: { "x-share-password": "wrong" } })).status, 403);
+  const downloadUrl = protectedUrl + "/content";
+  assert.equal((await fetch(downloadUrl, { method: "HEAD", headers: passwordHeaders })).status, 200);
+  assert.equal((await fetch(downloadUrl, { headers: { ...passwordHeaders, range: "bytes=999-" } })).status, 416);
+  const ranged = () => fetch(downloadUrl, { headers: { ...passwordHeaders, range: "bytes=0-2" } });
+  const publicResults = await Promise.all([ranged(), ranged()]);
+  assert.deepEqual(publicResults.map((res) => res.status).sort(), [206, 410]);
+  assert.equal(await publicResults.find((res) => res.status === 206).text(), "doc");
+
+  const rustShare = await fetch(address + "/v1/shares", {
+    method: "POST", headers: encoded, body: JSON.stringify(sharePayload),
+  });
+  assert.equal(rustShare.status, 201);
+  const createdShare = await rustShare.json();
+  const openedInNode = await legacy.app.inject({
+    method: "GET", url: createdShare.publicPath, headers: passwordHeaders,
+  });
+  assert.equal(openedInNode.statusCode, 200, openedInNode.body);
+  assert.equal((await fetch(address + "/v1/shares/" + createdShare.share.id, { method: "DELETE", headers })).status, 200);
+  assert.equal((await fetch(address + createdShare.publicPath, { headers: passwordHeaders })).status, 410);
+
   const ticketResponse = await fetch(address + path + "/stream-ticket", { method: "POST", headers });
   assert.equal(ticketResponse.status, 200);
   const ticket = await ticketResponse.json();

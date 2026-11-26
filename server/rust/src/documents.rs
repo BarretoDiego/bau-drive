@@ -20,8 +20,8 @@ pub(crate) struct Document {
     pub(crate) size_bytes: u64,
     pub(crate) current_version: u64,
     pub(crate) current_sha256: String,
-    doc_type: String,
-    detected_date: Option<String>,
+    pub(crate) doc_type: String,
+    pub(crate) detected_date: Option<String>,
     extracted_entities: Value,
     ocr_status: String,
     ocr_engine: Option<String>,
@@ -33,12 +33,12 @@ pub(crate) struct Document {
     created_at: String,
     updated_at: String,
     pub(crate) trashed_at: Option<String>,
-    tags: Vec<DocumentTag>,
+    pub(crate) tags: Vec<DocumentTag>,
     redundancy_status: String,
 }
 
 #[derive(Debug, Serialize)]
-struct DocumentTag {
+pub(crate) struct DocumentTag {
     name: String,
     color: String,
     source: String,

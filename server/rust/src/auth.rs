@@ -149,16 +149,7 @@ pub(crate) fn friend_scope(db: &Connection, device: &Device) -> StoreResult<Opti
             }
             output.documents.insert(id);
         } else if target == "folder" {
-            let mut tree = db.prepare_cached(
-                "WITH RECURSIVE tree(id) AS (
-                   SELECT id FROM folders WHERE id=?1 AND trashed_at IS NULL
-                   UNION
-                   SELECT f.id FROM folders f JOIN tree ON f.parent_id=tree.id WHERE f.trashed_at IS NULL
-                 ) SELECT id FROM tree",
-            )?;
-            let ids = tree.query_map(params![id], |row| row.get::<_, String>(0))?;
-            for folder in ids {
-                let folder = folder?;
+            for folder in folder_tree(db, &id)? {
                 if editable {
                     output.editable_folders.insert(folder.clone());
                 }
@@ -167,4 +158,16 @@ pub(crate) fn friend_scope(db: &Connection, device: &Device) -> StoreResult<Opti
         }
     }
     Ok(Some(output))
+}
+
+pub(crate) fn folder_tree(db: &Connection, root: &str) -> StoreResult<HashSet<String>> {
+    let mut tree = db.prepare_cached(
+        "WITH RECURSIVE tree(id) AS (
+           SELECT id FROM folders WHERE id=?1 AND trashed_at IS NULL
+           UNION
+           SELECT f.id FROM folders f JOIN tree ON f.parent_id=tree.id WHERE f.trashed_at IS NULL
+         ) SELECT id FROM tree",
+    )?;
+    let ids = tree.query_map(params![root], |row| row.get::<_, String>(0))?;
+    Ok(ids.collect::<rusqlite::Result<HashSet<_>>>()?)
 }

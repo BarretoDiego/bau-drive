@@ -105,6 +105,7 @@ pub(crate) fn router(directory: &Path) -> StoreResult<Router> {
     Ok(Router::new()
         .merge(crate::resume_http::routes())
         .merge(crate::pairing_http::routes())
+        .merge(crate::shares::routes())
         .route("/healthz", get(health))
         .route("/.well-known/suite-service.json", get(manifest))
         .route("/v1/documents", get(list_documents))
@@ -320,6 +321,7 @@ pub(crate) async fn require_device(app: &App, headers: &HeaderMap) -> ApiResult<
             status: StatusCode::UNAUTHORIZED,
             code: "unauthorized".to_owned(),
             message: Some("Pareamento v2 necessário (Bearer token)."),
+            password_required: None,
         })?;
     crate::pairing_http::pair(app, |pair| {
         pair.seen(&device.id);
@@ -398,6 +400,7 @@ pub(crate) struct ApiError {
     status: StatusCode,
     code: String,
     message: Option<&'static str>,
+    password_required: Option<bool>,
 }
 
 pub(crate) type ApiResult<T> = Result<T, ApiError>;
@@ -408,7 +411,13 @@ impl ApiError {
             status,
             code: code.into(),
             message: None,
+            password_required: None,
         }
+    }
+
+    pub(crate) fn with_password_required(mut self, required: bool) -> Self {
+        self.password_required = Some(required);
+        self
     }
 
     pub(crate) fn with_message(mut self, message: &'static str) -> Self {
@@ -437,6 +446,9 @@ impl IntoResponse for ApiError {
         let mut payload = json!({"error": self.code});
         if let Some(message) = self.message {
             payload["message"] = json!(message);
+        }
+        if let Some(required) = self.password_required {
+            payload["passwordRequired"] = json!(required);
         }
         (self.status, ApiJson(payload)).into_response()
     }

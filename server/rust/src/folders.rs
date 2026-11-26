@@ -19,7 +19,7 @@ const SELECT_FOLDER: &str = "SELECT f.id,f.parent_id,f.name,f.path,f.created_at,
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct Folder {
+pub(crate) struct Folder {
     id: String,
     parent_id: Option<String>,
     name: String,
@@ -165,4 +165,9 @@ fn sanitized_name(name: &str) -> String {
         }
     }
     clean
+}
+
+pub(crate) fn by_id(conn: &Connection, id: &str) -> StoreResult<Option<Folder>> {
+    let mut stmt = conn.prepare_cached(&format!("{SELECT_FOLDER} WHERE f.id=?1"))?;
+    Ok(stmt.query_row([id], folder_row).optional()?)
 }
