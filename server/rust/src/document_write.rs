@@ -255,6 +255,16 @@ pub(crate) fn add_manual_tags(
     names: &[String],
     now: &str,
 ) -> StoreResult<()> {
+    add_tags(conn, id, names, now, "manual")
+}
+
+pub(crate) fn add_tags(
+    conn: &Connection,
+    id: &str,
+    names: &[String],
+    now: &str,
+    source: &str,
+) -> StoreResult<()> {
     const PALETTE: [&str; 6] = [
         "#2563eb", "#059669", "#d97706", "#7c3aed", "#dc2626", "#0891b2",
     ];
@@ -274,12 +284,12 @@ pub(crate) fn add_manual_tags(
         let color = PALETTE[usize::from(first) % PALETTE.len()];
         let tag = format!("tag_{}", hex::encode(rand::random::<[u8; 6]>()));
         conn.execute(
-            "INSERT OR IGNORE INTO tags(id,name,color,created_at) VALUES (?1,?2,?3,?4)",
-            params![tag, normalized, color, now],
+            "INSERT OR IGNORE INTO tags(id,name,color,created_at,auto_suggested) VALUES (?1,?2,?3,?4,?5)",
+            params![tag, normalized, color, now, source == "auto"],
         )?;
         conn.execute(
-            "INSERT OR IGNORE INTO document_tags(document_id,tag_id,source) SELECT ?1,id,'manual' FROM tags WHERE name=?2",
-            params![id, normalized],
+            "INSERT OR IGNORE INTO document_tags(document_id,tag_id,source) SELECT ?1,id,?3 FROM tags WHERE name=?2",
+            params![id, normalized, source],
         )?;
     }
     Ok(())

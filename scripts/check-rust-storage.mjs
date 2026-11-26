@@ -59,7 +59,7 @@ try {
   const port = network.address().port;
   await new Promise((resolve) => network.close(resolve));
   const address = `http://127.0.0.1:${port}`;
-  const env = { ...process.env, ARQUIVOTECA_DATA_DIR: directory, ARQUIVOTECA_HOST: "127.0.0.1", ARQUIVOTECA_PORT: String(port) };
+  const env = { ...process.env, ARQUIVOTECA_OCR_ENABLED: "false", ARQUIVOTECA_DATA_DIR: directory, ARQUIVOTECA_HOST: "127.0.0.1", ARQUIVOTECA_PORT: String(port) };
   service = spawn(new URL("../server/rust/target/release/baud", import.meta.url).pathname, [], {
     env, stdio: "inherit",
   });
@@ -244,7 +244,7 @@ try {
   const legacyPdf = await legacy.app.inject({
     method: "POST", url: "/v1/documents/upload", headers,
     payload: { fileName: "Preview.pdf", mimeType: "application/pdf",
-      contentBase64: buildMinimalPdfWithText("Nota fiscal de teste").toString("base64") },
+      contentBase64: buildMinimalPdfWithText("Nota fiscal de teste orchid").toString("base64") },
   });
   assert.equal(legacyPdf.statusCode, 201, legacyPdf.body);
   const pdfUrl = "/v1/documents/" + legacyPdf.json().document.id + "/preview/";
@@ -254,6 +254,14 @@ try {
     assert.equal(rustPreview.status, legacyPreview.statusCode, page);
     assert.deepEqual(Buffer.from(await rustPreview.arrayBuffer()), legacyPreview.rawPayload, page);
   }
+
+  const rendered = await fetch(address + pdfUrl + "1", { headers });
+  const raster = await legacy.app.inject({
+    method: "POST", url: "/v1/documents/upload", headers,
+    payload: { fileName: "Digitalização.png", mimeType: "image/png",
+      contentBase64: Buffer.from(await rendered.arrayBuffer()).toString("base64") },
+  });
+  assert.equal(raster.statusCode, 201, raster.body);
 
   const sharePayload = {
     targetType: "document", targetId: document.id, kind: "temp_link",
@@ -289,6 +297,40 @@ try {
   assert.equal(openedInNode.statusCode, 200, openedInNode.body);
   assert.equal((await fetch(address + "/v1/shares/" + createdShare.share.id, { method: "DELETE", headers })).status, 200);
   assert.equal((await fetch(address + createdShare.publicPath, { headers: passwordHeaders })).status, 410);
+
+  const stopped = once(service, "exit");
+  service.kill("SIGTERM");
+  await stopped;
+  service = spawn(new URL("../server/rust/target/release/baud", import.meta.url).pathname, [], {
+    env: { ...env, ARQUIVOTECA_OCR_ENABLED: "true", ARQUIVOTECA_OCR_LANG: "eng" },
+    stdio: "inherit",
+  });
+  let queue;
+  for (let i = 0; i < 160; i++) {
+    try {
+      const response = await fetch(address + "/v1/ocr/status", { headers });
+      if (response.ok) queue = await response.json();
+      if (queue?.queued === 0 && queue?.processing === 0) break;
+    } catch {}
+    await setTimeout(100);
+  }
+  assert.ok(queue?.done > 0);
+  assert.equal(queue.queued, 0);
+  assert.equal(queue.processing, 0);
+  assert.equal(queue.failed, 0);
+  const pdf = legacyPdf.json().document;
+  assert.ok(queue.recentJobs.some((job) => job.documentId === pdf.id && job.engine === "pdftotext"));
+  const classified = await legacy.app.inject({ method: "GET", url: "/v1/documents/" + pdf.id, headers });
+  assert.equal(classified.json().document.docType, "nota_fiscal");
+  assert.ok(classified.json().document.tags.some((tag) => tag.name === "nota-fiscal"));
+  const indexed = await fetch(address + "/v1/search?q=fiscal", { headers });
+  assert.ok((await indexed.json()).results.some((entry) => entry.id === pdf.id || entry.document?.id === pdf.id));
+
+  const rasterId = raster.json().document.id;
+  const rasterSearch = await fetch(address + "/v1/search?q=orchid", { headers });
+  const rasterResult = (await rasterSearch.json()).results.find((entry) => entry.document?.id === rasterId);
+  assert.ok(rasterResult);
+  assert.match(rasterResult.document.ocrEngine, /^tesseract/);
 
   const ticketResponse = await fetch(address + path + "/stream-ticket", { method: "POST", headers });
   assert.equal(ticketResponse.status, 200);

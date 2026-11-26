@@ -1,11 +1,14 @@
 mod auth;
 mod blobs;
+mod classifier;
 mod db;
 mod document_management;
 mod document_write;
 mod documents;
 mod folders;
 mod http;
+mod ocr;
+mod ocr_extract;
 mod pairing;
 mod pairing_http;
 mod preview;

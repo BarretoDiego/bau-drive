@@ -48,6 +48,7 @@ pub(crate) struct App {
     pub(crate) db: Database,
     pub(crate) directory: PathBuf,
     pub(crate) redundancy: RedundancySettings,
+    pub(crate) ocr: crate::ocr::Settings,
     pub(crate) previews: Arc<tokio::sync::Semaphore>,
     device_store: PathBuf,
     tickets: Arc<Mutex<HashMap<String, Ticket>>>,
@@ -69,11 +70,13 @@ pub(crate) fn router(directory: &Path) -> StoreResult<Router> {
         db: Database::open(directory)?,
         directory: directory.to_owned(),
         redundancy: RedundancySettings::from_environment(),
+        ocr: crate::ocr::Settings::from_environment(),
         previews: Arc::new(tokio::sync::Semaphore::new(2)),
         device_store: devices,
         tickets: Arc::new(Mutex::new(HashMap::new())),
         started: Instant::now(),
     };
+    crate::ocr::start(app.db.clone(), app.directory.join("blobs"), app.ocr.clone())?;
     let cors = CorsLayer::new()
         .allow_origin(AllowOrigin::mirror_request())
         .allow_methods([
@@ -109,6 +112,7 @@ pub(crate) fn router(directory: &Path) -> StoreResult<Router> {
         .merge(crate::pairing_http::routes())
         .merge(crate::shares::routes())
         .merge(crate::preview::routes())
+        .merge(crate::ocr::routes())
         .route("/healthz", get(health))
         .route("/.well-known/suite-service.json", get(manifest))
         .route("/v1/documents", get(list_documents))
