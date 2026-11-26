@@ -39,10 +39,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         .unwrap_or(4520);
     let router = http::router(&root).await?;
     let listener = TcpListener::bind((host.as_str(), port)).await?;
-    eprintln!(
-        "Baú Rust candidate listening on http://{}",
-        listener.local_addr()?
-    );
+    eprintln!("Baú Drive listening on http://{}", listener.local_addr()?);
     axum::serve(
         listener,
         router.into_make_service_with_connect_info::<std::net::SocketAddr>(),

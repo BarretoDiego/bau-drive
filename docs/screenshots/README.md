@@ -9,6 +9,7 @@ Use Node.js 22.13 ou posterior, npm, ImageMagick e Tesseract com o idioma `eng`.
 ```sh
 npm ci
 npm run build
+npm run build:legacy
 node scripts/preview-screenshots.mjs
 ```
 

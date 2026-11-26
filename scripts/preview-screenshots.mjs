@@ -28,7 +28,7 @@ try {
   ]);
 
   const webDistDir = path.resolve("web/dist");
-  if (!existsSync(path.join(webDistDir, "index.html"))) throw new Error("Execute npm run build antes de abrir o Hub de capturas.");
+  if (!existsSync(path.join(webDistDir, "index.html"))) throw new Error("Execute npm run build e npm run build:legacy antes de abrir o Hub de capturas.");
   const config = loadConfig({
     host: "127.0.0.1", dataDir: path.join(scratch, "data"), webDistDir, publicUrls: [],
     serverName: "Biblioteca de exemplo", demoMode: false, ocrEnabled: true, ocrLang: "eng",

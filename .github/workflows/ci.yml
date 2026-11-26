@@ -21,15 +21,30 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             mobile/package-lock.json
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.96"
+          components: rustfmt, clippy
       - run: npm ci
       - run: npm ci --prefix mobile
-      - run: sudo apt-get update && sudo apt-get install -y poppler-utils tesseract-ocr-eng tesseract-ocr-por
+      - run: sudo apt-get update && sudo apt-get install -y poppler-utils tesseract-ocr-eng tesseract-ocr-por rclone
       - run: npm run lint:hygiene
       - run: npm run typecheck
       - run: npm run build
       - run: npm test
+      - run: cargo fmt --manifest-path server/rust/Cargo.toml --check
+      - run: cargo clippy --manifest-path server/rust/Cargo.toml --all-targets --locked -- -D warnings
+      - run: BAU_TEST_RCLONE=1 npm run test:parity
       - run: npm run verify:vector
       - run: npm run build:mobile
+      - name: Smoke test the Rust runtime image
+        run: |
+          docker build --file server/Dockerfile --tag bau-drive-ci .
+          container=$(docker run --rm --detach --publish 127.0.0.1::4520 --env ARQUIVOTECA_HOST=0.0.0.0 bau-drive-ci)
+          trap 'docker stop "$container" >/dev/null' EXIT
+          address=$(docker port "$container" 4520/tcp)
+          curl --fail --silent --show-error --retry 12 --retry-connrefused "http://$address/healthz"
+          curl --fail --silent --show-error "http://$address/" | grep -q 'Arquivoteca'
       - uses: gitleaks/gitleaks-action@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

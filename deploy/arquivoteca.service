@@ -7,11 +7,10 @@ Type=simple
 User=arquivoteca
 Group=arquivoteca
 WorkingDirectory=/opt/arquivoteca
-Environment=NODE_ENV=production
 Environment=ARQUIVOTECA_DATA_DIR=/var/lib/arquivoteca
 Environment=ARQUIVOTECA_WEB_DIST_DIR=/opt/arquivoteca/web/dist
 EnvironmentFile=-/etc/arquivoteca/arquivoteca.env
-ExecStart=/usr/bin/node /opt/arquivoteca/server/dist/index.js
+ExecStart=/opt/arquivoteca/server/rust/target/release/baud
 StateDirectory=arquivoteca
 StateDirectoryMode=0700
 UMask=0077

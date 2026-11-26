@@ -13,13 +13,19 @@
     "node": ">=22.13.0"
   },
   "scripts": {
-    "dev:server": "npm --workspace server run dev",
+    "dev:server": "node --env-file-if-exists=.env --run dev:server:binary",
     "dev:web": "npm --workspace web run dev",
-    "build": "npm --workspace server run build && npm --workspace web run build",
+    "build": "cargo build --manifest-path server/rust/Cargo.toml --release --locked && npm --workspace web run build",
     "typecheck": "npm --workspace server run typecheck && npm --workspace web run typecheck && npm --prefix mobile run typecheck",
-    "test": "npm --workspace server run test",
+    "test": "cargo test --manifest-path server/rust/Cargo.toml --locked && npm --workspace server run test",
     "verify:vector": "npm --workspace server run verify:vector && npm --prefix mobile run test:pairing && tsx scripts/verify-web-vector.ts",
     "lint:hygiene": "node scripts/check-hygiene.mjs",
-    "build:mobile": "npm --prefix mobile run build"
+    "build:mobile": "npm --prefix mobile run build",
+    "start": "node --env-file-if-exists=.env --run start:binary",
+    "build:legacy": "tsc -p server/tsconfig.json",
+    "test:parity": "tsx scripts/check-rust-storage.mjs",
+    "benchmark:backend": "npm run build:legacy && node scripts/benchmark-backend.mjs",
+    "start:binary": "./server/rust/target/release/baud",
+    "dev:server:binary": "cargo run --manifest-path server/rust/Cargo.toml --locked"
   }
 }

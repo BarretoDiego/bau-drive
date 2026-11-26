@@ -5,12 +5,14 @@
   "type": "module",
   "license": "AGPL-3.0-or-later",
   "scripts": {
-    "dev": "tsx watch src/index.ts",
-    "build": "tsc -p tsconfig.json",
-    "start": "node dist/index.js",
+    "dev": "node --env-file-if-exists=../.env --run dev:binary",
+    "build": "cargo build --manifest-path rust/Cargo.toml --release --locked",
+    "start": "node --env-file-if-exists=../.env --run start:binary",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "tsx --test test/*.test.ts",
-    "verify:vector": "tsx -e \"import { computeVerificationCode, PAIRING_TEST_VECTOR } from './src/pairing.ts'; const got = computeVerificationCode(PAIRING_TEST_VECTOR.secret, PAIRING_TEST_VECTOR.nonce); if (got !== PAIRING_TEST_VECTOR.expectedCode) { console.error('Pairing v2 vector mismatch:', got); process.exit(1); } console.log('Pairing v2 test vector OK:', got);\""
+    "verify:vector": "tsx -e \"import { computeVerificationCode, PAIRING_TEST_VECTOR } from './src/pairing.ts'; const got = computeVerificationCode(PAIRING_TEST_VECTOR.secret, PAIRING_TEST_VECTOR.nonce); if (got !== PAIRING_TEST_VECTOR.expectedCode) { console.error('Pairing v2 vector mismatch:', got); process.exit(1); } console.log('Pairing v2 test vector OK:', got);\"",
+    "start:binary": "./rust/target/release/baud",
+    "dev:binary": "cargo run --manifest-path rust/Cargo.toml --locked"
   },
   "dependencies": {
     "@fastify/cors": "^11.0.1",
