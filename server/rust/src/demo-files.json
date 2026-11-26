@@ -1,0 +1,47 @@
+[
+  {
+    "name": "NF-e_Monitor_4K_2026.txt",
+    "folderId": "Notas Fiscais",
+    "mimeType": "text/plain; charset=utf-8",
+    "content": "DANFE - DOCUMENTO AUXILIAR DA NOTA FISCAL ELETRÔNICA (NF-e)\nEmitente: Horizonte Informática Ltda — CNPJ: 12.345.678/0001-90\nData de Emissão: 18/08/2026\nItem: Monitor IPS 27 polegadas 4K USB-C (Garantia 36 meses)\nValor Total da Nota Fiscal: R$ 2.890,00\nICMS destacado conforme legislação vigente. CFOP 5102.",
+    "tags": [
+      "equipamentos",
+      "garantia"
+    ]
+  },
+  {
+    "name": "Contrato_Locacao_Apartamento.md",
+    "folderId": "Contratos",
+    "mimeType": "text/markdown; charset=utf-8",
+    "content": "# Contrato de Locação Residencial\n\n**Cláusula 1 — Partes**: Locador e Locatário firmam o presente contrato com vigência de 30 meses a partir de 01/03/2026.\n\n**Cláusula 2 — Valor do Aluguel**: R$ 3.400,00 mensais, reajustados anualmente pelo IPCA.\n\n**Cláusula 3 — Rescisão**: Aviso prévio de 30 dias. Assinado com duas testemunhas.",
+    "tags": [
+      "imovel",
+      "vigente"
+    ],
+    "versions": [
+      {
+        "content": "# Contrato de Locação Residencial (Aditivo v2)\n\n**Cláusula 1 — Partes**: Locador e Locatário firmam o presente contrato com vigência de 30 meses a partir de 01/03/2026.\n\n**Cláusula 2 — Valor do Aluguel**: R$ 3.400,00 mensais, com inclusão de vaga de garagem coberta.\n\n**Cláusula 3 — Rescisão**: Aviso prévio de 30 dias após o 12º mês. Assinado com duas testemunhas.",
+        "note": "Aditivo com vaga de garagem"
+      }
+    ]
+  },
+  {
+    "name": "Comprovante_PIX_Energia_Nov2026.txt",
+    "folderId": "Comprovantes",
+    "mimeType": "text/plain; charset=utf-8",
+    "content": "COMPROVANTE DE PAGAMENTO PIX\nData do pagamento: 12/11/2026\nFavorecido: Companhia de Energia Elétrica\nValor pago: R$ 284,75\nAutenticação bancária: E99999999202611121430001234\nDescrição: Fatura mensal de energia elétrica residência.",
+    "tags": [
+      "contas"
+    ]
+  },
+  {
+    "name": "Guia_Arquivoteca_Homelab.md",
+    "folderId": "Manuais & Notas",
+    "mimeType": "text/markdown; charset=utf-8",
+    "content": "# Arquivoteca — Nuvem Privada com OCR\n\nBem-vindo ao modo de demonstração do **Arquivoteca**!\n\n- **Deduplicação SHA-256**: arquivos idênticos ocupam espaço uma única vez no homelab.\n- **Busca Full-Text FTS5**: pesquise por *garantia*, *aluguel*, *PIX* ou *CNPJ* na barra acima.\n- **Cache Offline sob Demanda**: marque documentos importantes como *Manter offline* ou libere espaço local a qualquer momento.\n- **Zero Telemetria**: 100% open source sob GNU AGPL-3.0-or-later.",
+    "tags": [
+      "guia",
+      "homelab"
+    ]
+  }
+]

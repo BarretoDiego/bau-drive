@@ -59,7 +59,7 @@ try {
   const port = network.address().port;
   await new Promise((resolve) => network.close(resolve));
   const address = `http://127.0.0.1:${port}`;
-  const env = { ...process.env, ARQUIVOTECA_OCR_ENABLED: "false", ARQUIVOTECA_REDUNDANCY_ENABLED: "false", ARQUIVOTECA_REDUNDANCY_ADAPTER: "dry_run", ARQUIVOTECA_DATA_DIR: directory, ARQUIVOTECA_HOST: "127.0.0.1", ARQUIVOTECA_PORT: String(port) };
+  const env = { ...process.env, ARQUIVOTECA_OCR_ENABLED: "false", ARQUIVOTECA_DEMO_MODE: "false", ARQUIVOTECA_REDUNDANCY_ENABLED: "false", ARQUIVOTECA_REDUNDANCY_ADAPTER: "dry_run", ARQUIVOTECA_DATA_DIR: directory, ARQUIVOTECA_HOST: "127.0.0.1", ARQUIVOTECA_PORT: String(port) };
   service = spawn(new URL("../server/rust/target/release/baud", import.meta.url).pathname, [], {
     env, stdio: "inherit",
   });
@@ -365,6 +365,38 @@ try {
   assert.equal((await fetch(link)).status, 200);
   assert.equal(legacy.pairing.revokeDevice(owner.device.id), true);
   assert.equal((await fetch(link)).status, 401);
+  const demoDisabled = await fetch(address + "/v1/demo/session", { method: "POST" });
+  assert.equal(demoDisabled.status, 404);
+  assert.deepEqual(await demoDisabled.json(), { error: "demo_mode_disabled" });
+  const stoppedForDemo = once(service, "exit");
+  service.kill("SIGTERM");
+  await stoppedForDemo;
+  service = spawn(new URL("../server/rust/target/release/baud", import.meta.url).pathname, [], {
+    env: { ...env, ARQUIVOTECA_DEMO_MODE: "true", ARQUIVOTECA_OCR_ENABLED: "true", ARQUIVOTECA_DATA_DIR: join(directory, "demo") },
+    stdio: "inherit",
+  });
+  let demo;
+  for (let i = 0; i < 100; i++) {
+    try {
+      const response = await fetch(address + "/v1/demo/session", { method: "POST" });
+      if (response.ok) { demo = await response.json(); break; }
+    } catch {}
+    assert.equal(service.exitCode, null);
+    await setTimeout(50);
+  }
+  assert.ok(demo?.token);
+  assert.equal(demo.role, "owner");
+  assert.equal(demo.demoMode, true);
+  const demoHeaders = { authorization: "Bearer " + demo.token };
+  const demoStats = await (await fetch(address + "/v1/stats", { headers: demoHeaders })).json();
+  assert.equal(demoStats.storage.documentsCount, 4);
+  assert.equal(demoStats.storage.versionsCount, 5);
+  assert.equal(demoStats.ocr.done, 5);
+  const demoSearch = await (await fetch(address + "/v1/search?q=locacao", { headers: demoHeaders })).json();
+  assert.ok(demoSearch.results.some((entry) => entry.document.docType === "contrato"));
+  const demoShares = await (await fetch(address + "/v1/shares", { headers: demoHeaders })).json();
+  assert.equal(demoShares.shares[0].friendLabel, "Amigos Tailscale");
+
   console.log(`Baú matched ${reads.length} HTTP reads on Node-created data. Node read the Rust version and Rust resumed a Node upload without duplicating a version and verified bidirectional pairing compatibility.`);
 } finally {
   if (service && service.exitCode === null && service.signalCode === null) {

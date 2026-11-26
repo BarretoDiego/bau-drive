@@ -46,7 +46,7 @@ pub(crate) fn write_document(
             return Ok(None);
         }
         let blob = publish_blob(&tx, directory, staged, &write.mime)?;
-        let result = save_version(&tx, device, write, blob, Some(settings))?;
+        let result = save_version(&tx, Some(&device.id), write, blob, Some(settings))?;
         tx.commit()?;
         Ok(Some(result))
     })
@@ -54,7 +54,7 @@ pub(crate) fn write_document(
 
 pub(crate) fn save_version(
     conn: &Connection,
-    device: &Device,
+    device_id: Option<&str>,
     write: DocumentWrite,
     blob: Blob,
     settings: Option<&RedundancySettings>,
@@ -91,7 +91,7 @@ pub(crate) fn save_version(
         conn.execute(
             "INSERT INTO documents(id,folder_id,name,mime_type,size_bytes,current_sha256,created_by_device,created_at,updated_at)
              VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?8)",
-            params![id, write.folder_id, write.file_name, write.mime, blob.size, blob.digest, device.id, now],
+            params![id, write.folder_id, write.file_name, write.mime, blob.size, blob.digest, device_id, now],
         )?;
         (id, 1)
     };
@@ -105,7 +105,7 @@ pub(crate) fn save_version(
     conn.execute(
         "INSERT INTO document_versions(id,document_id,version_number,sha256,size_bytes,mime_type,change_note,created_by_device,created_at)
          VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)",
-        params![id_for("ver"), id, version, blob.digest, blob.size, write.mime, note, device.id, now],
+        params![id_for("ver"), id, version, blob.digest, blob.size, write.mime, note, device_id, now],
     )?;
     conn.execute(
         "UPDATE blobs SET ref_count=ref_count+1 WHERE sha256=?1",

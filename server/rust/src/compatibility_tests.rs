@@ -81,7 +81,7 @@ async fn json_call(
 async fn direct_upload_preserves_version_acl_ticket_and_content_addressing() {
     let fixture = tempdir().expect("data");
     paired_devices(fixture.path(), true);
-    let app = router(fixture.path()).expect("router");
+    let app = router(fixture.path()).await.expect("router");
 
     let first = json_call(
         &app,
@@ -226,7 +226,7 @@ async fn direct_upload_preserves_version_acl_ticket_and_content_addressing() {
 async fn permanent_purge_preserves_shared_blobs_until_the_last_version_disappears() {
     let fixture = tempdir().expect("data");
     paired_devices(fixture.path(), true);
-    let app = router(fixture.path()).expect("router");
+    let app = router(fixture.path()).await.expect("router");
     let mut ids = vec![];
     for name in ["Primeiro.md", "Segundo.md"] {
         let saved = json_call(

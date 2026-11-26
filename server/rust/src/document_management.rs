@@ -218,7 +218,7 @@ pub(crate) async fn restore_version(
         blob.deduplicated = true;
         let saved = save_version(
             conn,
-            &device,
+            Some(&device.id),
             DocumentWrite {
                 file_name: doc.name,
                 mime: old.mime_type,

@@ -2,6 +2,7 @@ mod auth;
 mod blobs;
 mod classifier;
 mod db;
+mod demo;
 mod document_management;
 mod document_write;
 mod documents;
@@ -36,7 +37,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         .and_then(|port| port.parse::<u16>().ok())
         .filter(|port| *port > 0)
         .unwrap_or(4520);
-    let router = http::router(&root)?;
+    let router = http::router(&root).await?;
     let listener = TcpListener::bind((host.as_str(), port)).await?;
     eprintln!(
         "Baú Rust candidate listening on http://{}",

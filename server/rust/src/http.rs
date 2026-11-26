@@ -46,6 +46,7 @@ pub(crate) struct App {
     pub(crate) pairing: Arc<Mutex<crate::pairing::Pairing>>,
     pub(crate) pairing_config: crate::pairing_http::PairingConfig,
     pub(crate) db: Database,
+    pub(crate) demo_enabled: bool,
     pub(crate) directory: PathBuf,
     pub(crate) redundancy: Redundancy,
     pub(crate) ocr: crate::ocr::Settings,
@@ -62,12 +63,13 @@ struct Ticket {
     expires_at: i64,
 }
 
-pub(crate) fn router(directory: &Path) -> StoreResult<Router> {
+pub(crate) async fn router(directory: &Path) -> StoreResult<Router> {
     let devices = device_file(directory);
     let app = App {
         pairing: Arc::new(Mutex::new(crate::pairing::Pairing::new(devices.clone()))),
         pairing_config: crate::pairing_http::PairingConfig::from_environment(),
         db: Database::open(directory)?,
+        demo_enabled: crate::demo::enabled(),
         directory: directory.to_owned(),
         redundancy: Redundancy::from_environment(),
         ocr: crate::ocr::Settings::from_environment(),
@@ -76,9 +78,13 @@ pub(crate) fn router(directory: &Path) -> StoreResult<Router> {
         tickets: Arc::new(Mutex::new(HashMap::new())),
         started: Instant::now(),
     };
+    let demo_seeded = app.demo_enabled && crate::demo::seed(&app)?;
     crate::ocr::start(app.db.clone(), app.directory.join("blobs"), app.ocr.clone())?;
     app.redundancy
         .start(app.db.clone(), app.directory.join("blobs"))?;
+    if demo_seeded {
+        crate::demo::wait_for_ocr(&app).await?;
+    }
     let cors = CorsLayer::new()
         .allow_origin(AllowOrigin::mirror_request())
         .allow_methods([
@@ -115,6 +121,7 @@ pub(crate) fn router(directory: &Path) -> StoreResult<Router> {
         .merge(crate::shares::routes())
         .merge(crate::preview::routes())
         .merge(crate::ocr::routes())
+        .merge(crate::demo::route())
         .merge(crate::redundancy::routes())
         .route("/healthz", get(health))
         .route("/.well-known/suite-service.json", get(manifest))

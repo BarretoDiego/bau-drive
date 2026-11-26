@@ -25,6 +25,10 @@ pub(crate) struct Settings {
 }
 
 impl Settings {
+    pub(crate) fn enabled(&self) -> bool {
+        self.enabled
+    }
+
     pub(crate) fn from_environment() -> Self {
         Self {
             enabled: env::var("ARQUIVOTECA_OCR_ENABLED")
