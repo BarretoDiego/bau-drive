@@ -170,6 +170,7 @@ async fn complete_upload(
         serde_json::from_slice(&body)
             .map_err(|_| ApiError::new(StatusCode::BAD_REQUEST, "invalid_input"))?
     };
+    let redundancy = app.redundancy.clone();
     let saved = tokio::task::spawn_blocking(move || {
         complete_session(
             &app.db,
@@ -177,11 +178,12 @@ async fn complete_upload(
             &device,
             &id,
             payload.tags,
-            &app.redundancy,
+            &app.redundancy.config()?,
         )
     })
     .await
     .map_err(ApiError::internal)???;
+    redundancy.notify();
     Ok((StatusCode::CREATED, ApiJson(saved)))
 }
 

@@ -21,8 +21,8 @@ use tower_http::cors::{AllowOrigin, CorsLayer};
 use crate::{
     auth::{Device, authenticate, device_file, friend_scope, read_device},
     db::{Database, StorageError, StoreResult},
-    document_write::RedundancySettings,
     documents::{self, DocumentFilter},
+    redundancy::Redundancy,
     stream::serve_blob,
     upload_http::direct_upload,
 };
@@ -47,7 +47,7 @@ pub(crate) struct App {
     pub(crate) pairing_config: crate::pairing_http::PairingConfig,
     pub(crate) db: Database,
     pub(crate) directory: PathBuf,
-    pub(crate) redundancy: RedundancySettings,
+    pub(crate) redundancy: Redundancy,
     pub(crate) ocr: crate::ocr::Settings,
     pub(crate) previews: Arc<tokio::sync::Semaphore>,
     device_store: PathBuf,
@@ -69,7 +69,7 @@ pub(crate) fn router(directory: &Path) -> StoreResult<Router> {
         pairing_config: crate::pairing_http::PairingConfig::from_environment(),
         db: Database::open(directory)?,
         directory: directory.to_owned(),
-        redundancy: RedundancySettings::from_environment(),
+        redundancy: Redundancy::from_environment(),
         ocr: crate::ocr::Settings::from_environment(),
         previews: Arc::new(tokio::sync::Semaphore::new(2)),
         device_store: devices,
@@ -77,6 +77,8 @@ pub(crate) fn router(directory: &Path) -> StoreResult<Router> {
         started: Instant::now(),
     };
     crate::ocr::start(app.db.clone(), app.directory.join("blobs"), app.ocr.clone())?;
+    app.redundancy
+        .start(app.db.clone(), app.directory.join("blobs"))?;
     let cors = CorsLayer::new()
         .allow_origin(AllowOrigin::mirror_request())
         .allow_methods([
@@ -113,6 +115,7 @@ pub(crate) fn router(directory: &Path) -> StoreResult<Router> {
         .merge(crate::shares::routes())
         .merge(crate::preview::routes())
         .merge(crate::ocr::routes())
+        .merge(crate::redundancy::routes())
         .route("/healthz", get(health))
         .route("/.well-known/suite-service.json", get(manifest))
         .route("/v1/documents", get(list_documents))

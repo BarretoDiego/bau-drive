@@ -8,38 +8,8 @@ use crate::{
     blobs::{Blob, StagedBlob, publish_blob},
     db::{Database, StorageError, StoreResult, iso_now},
     documents::{self, Document, Version},
+    redundancy::{self, Config as RedundancySettings},
 };
-
-#[derive(Clone)]
-pub(crate) struct RedundancySettings {
-    adapter: &'static str,
-    encrypted: bool,
-    dry_run: bool,
-}
-
-impl RedundancySettings {
-    pub(crate) fn from_environment() -> Self {
-        let adapter = match std::env::var("ARQUIVOTECA_REDUNDANCY_ADAPTER") {
-            Ok(raw) if raw.eq_ignore_ascii_case("rclone") => "rclone",
-            _ => "dry_run",
-        };
-        Self {
-            adapter,
-            encrypted: environment_flag("ARQUIVOTECA_REDUNDANCY_ENCRYPTED"),
-            dry_run: environment_flag("ARQUIVOTECA_REDUNDANCY_DRY_RUN"),
-        }
-    }
-}
-
-fn environment_flag(name: &str) -> bool {
-    match std::env::var(name) {
-        Ok(value) if !value.is_empty() => matches!(
-            value.trim().to_ascii_lowercase().as_str(),
-            "1" | "true" | "yes" | "on"
-        ),
-        _ => true,
-    }
-}
 
 pub(crate) struct DocumentWrite {
     pub(crate) file_name: String,
@@ -149,7 +119,7 @@ pub(crate) fn save_version(
         documents::version(conn, &id, version)?.ok_or(StorageError::Inconsistent)?;
     let ocr_job_id = enqueue_ocr(conn, &id, version, &blob.digest, &write.mime)?;
     let redundancy_job_id = settings
-        .map(|config| enqueue_redundancy(conn, &id, &blob, config))
+        .map(|config| redundancy::enqueue(conn, Some(&id), &blob.digest, config))
         .transpose()?;
     Ok(SavedDocument {
         document,
@@ -175,33 +145,6 @@ pub(crate) fn enqueue_ocr(
         params![job, id, version, digest, mime, iso_now()],
     )?;
     Ok(job)
-}
-
-fn enqueue_redundancy(
-    conn: &Connection,
-    id: &str,
-    blob: &Blob,
-    settings: &RedundancySettings,
-) -> StoreResult<String> {
-    let now = iso_now();
-    let suffix = if settings.encrypted { ".enc" } else { "" };
-    let remote = format!(
-        "blobs/{}/{}/{}{suffix}",
-        &blob.digest[..2],
-        &blob.digest[2..4],
-        blob.digest
-    );
-    conn.execute(
-        "INSERT OR IGNORE INTO redundancy_jobs(id,sha256,document_id,adapter,remote_path,encrypted,dry_run,created_at,updated_at)
-         VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?8)",
-        params![id_for("red"), blob.digest, id, settings.adapter, remote, settings.encrypted, settings.dry_run, now],
-    )?;
-    let redundancy_job_id = conn.query_row(
-        "SELECT id FROM redundancy_jobs WHERE sha256=?1 AND adapter=?2 AND remote_path=?3",
-        params![blob.digest, settings.adapter, remote],
-        |row| row.get(0),
-    )?;
-    Ok(redundancy_job_id)
 }
 
 pub(crate) fn can_upload(

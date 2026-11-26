@@ -59,7 +59,7 @@ try {
   const port = network.address().port;
   await new Promise((resolve) => network.close(resolve));
   const address = `http://127.0.0.1:${port}`;
-  const env = { ...process.env, ARQUIVOTECA_OCR_ENABLED: "false", ARQUIVOTECA_DATA_DIR: directory, ARQUIVOTECA_HOST: "127.0.0.1", ARQUIVOTECA_PORT: String(port) };
+  const env = { ...process.env, ARQUIVOTECA_OCR_ENABLED: "false", ARQUIVOTECA_REDUNDANCY_ENABLED: "false", ARQUIVOTECA_REDUNDANCY_ADAPTER: "dry_run", ARQUIVOTECA_DATA_DIR: directory, ARQUIVOTECA_HOST: "127.0.0.1", ARQUIVOTECA_PORT: String(port) };
   service = spawn(new URL("../server/rust/target/release/baud", import.meta.url).pathname, [], {
     env, stdio: "inherit",
   });
@@ -92,6 +92,9 @@ try {
   const reads = [
     ["/.well-known/suite-service.json", {}, "json"],
     ["/v1/documents", headers, "json"],
+    ["/v1/stats", headers, "json"],
+    ["/v1/ocr/status", headers, "json"],
+    ["/v1/redundancy/status", headers, "json"],
     [path, headers, "json"],
     [path, friendHeaders, "json"],
     [path + "/versions", headers, "json"],
@@ -297,6 +300,29 @@ try {
   assert.equal(openedInNode.statusCode, 200, openedInNode.body);
   assert.equal((await fetch(address + "/v1/shares/" + createdShare.share.id, { method: "DELETE", headers })).status, 200);
   assert.equal((await fetch(address + createdShare.publicPath, { headers: passwordHeaders })).status, 410);
+
+  for (const restricted of ["/v1/stats", "/v1/redundancy/status", "/v1/ocr/status"]) {
+    assert.equal((await fetch(address + restricted, { headers: friendHeaders })).status, 403);
+  }
+  const redundancyPatch = await fetch(address + "/v1/redundancy/config", {
+    method: "PATCH", headers: encoded, body: JSON.stringify({ enabled: true, adapter: "dry_run" }),
+  });
+  assert.equal(redundancyPatch.status, 200);
+  assert.equal((await redundancyPatch.json()).config.enabled, true);
+  const sync = await fetch(address + "/v1/redundancy/sync-now", { method: "POST", headers });
+  assert.equal((await sync.json()).newlyQueued, 0);
+  let redundancyReport;
+  for (let i = 0; i < 100; i++) {
+    redundancyReport = await (await fetch(address + "/v1/redundancy/status", { headers })).json();
+    if (redundancyReport.counts.queued === 0 && redundancyReport.counts.syncing === 0) break;
+    await setTimeout(25);
+  }
+  assert.equal(redundancyReport.counts.queued, 0);
+  assert.equal(redundancyReport.counts.syncing, 0);
+  assert.equal(redundancyReport.counts.failed, 0);
+  assert.ok(redundancyReport.counts.synced >= 3);
+  const legacyRedundancy = await legacy.app.inject({ method: "GET", url: "/v1/redundancy/status", headers });
+  assert.deepEqual(legacyRedundancy.json().counts, redundancyReport.counts);
 
   const stopped = once(service, "exit");
   service.kill("SIGTERM");

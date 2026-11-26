@@ -1,3 +1,4 @@
+use crate::redundancy::Config as RedundancySettings;
 use std::{
     fs::{self, File, OpenOptions},
     io::{Seek, SeekFrom, Write},
@@ -14,7 +15,7 @@ use crate::{
     auth::Device,
     blobs::{find_blob, publish_blob, stage_blob},
     db::{Database, StorageError, StoreResult},
-    document_write::{DocumentWrite, RedundancySettings, SavedDocument, can_upload, save_version},
+    document_write::{DocumentWrite, SavedDocument, can_upload, save_version},
     http::{ApiError, ApiResult},
 };
 

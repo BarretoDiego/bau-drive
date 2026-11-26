@@ -85,6 +85,7 @@ pub(crate) async fn direct_upload(
         return Err(ApiError::new(StatusCode::BAD_REQUEST, "fileName_required"));
     }
     write.mime = guess_mime_type(&write.file_name, &write.mime);
+    let redundancy = app.redundancy.clone();
     let result = tokio::task::spawn_blocking(move || {
         let allowed = app
             .db
@@ -94,11 +95,19 @@ pub(crate) async fn direct_upload(
         }
         let directory = app.directory.join("blobs");
         let staged = stage_blob(&directory, contents.as_ref(), None)?;
-        write_document(&app.db, &directory, &device, write, staged, &app.redundancy)
+        write_document(
+            &app.db,
+            &directory,
+            &device,
+            write,
+            staged,
+            &app.redundancy.config()?,
+        )
     })
     .await
     .map_err(ApiError::internal)??
     .ok_or_else(|| ApiError::new(StatusCode::FORBIDDEN, "forbidden_write"))?;
+    redundancy.notify();
     Ok((StatusCode::CREATED, ApiJson(result)))
 }
 

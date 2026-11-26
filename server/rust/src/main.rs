@@ -12,6 +12,7 @@ mod ocr_extract;
 mod pairing;
 mod pairing_http;
 mod preview;
+mod redundancy;
 mod resume_http;
 mod search;
 mod shares;
