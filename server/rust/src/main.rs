@@ -15,6 +15,7 @@ mod shares;
 mod stream;
 mod upload_http;
 mod uploads;
+mod web;
 
 use std::{env, error::Error, path::PathBuf};
 

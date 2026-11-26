@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -71,6 +71,23 @@ try {
     await setTimeout(30);
   }
   assert.ok(ready, "Rust listener failed to become ready");
+
+  if (existsSync("web/dist/index.html")) {
+    const html = readFileSync("web/dist/index.html", "utf8");
+    assert.equal(await (await fetch(address + "/")).text(), html);
+    assert.equal(await (await fetch(address + "/deep-link")).text(), html);
+    for (const [, asset] of html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)) {
+      const served = await fetch(address + asset);
+      assert.equal(served.status, 200);
+      assert.ok(!served.headers.get("content-type").includes("text/html"));
+      assert.deepEqual(Buffer.from(await served.arrayBuffer()), readFileSync("web/dist" + asset));
+    }
+    for (const missing of ["/v1/missing", "/.well-known/missing"]) {
+      const response = await fetch(address + missing);
+      assert.equal(response.status, 404);
+      assert.deepEqual(await response.json(), { error: "not_found" });
+    }
+  }
 
   const reads = [
     ["/.well-known/suite-service.json", {}, "json"],

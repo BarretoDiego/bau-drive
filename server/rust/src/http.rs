@@ -104,7 +104,7 @@ pub(crate) fn router(directory: &Path) -> StoreResult<Router> {
             HeaderName::from_static("upload-offset"),
         ]);
 
-    Ok(Router::new()
+    let router = Router::new()
         .merge(crate::resume_http::routes())
         .merge(crate::pairing_http::routes())
         .merge(crate::shares::routes())
@@ -143,9 +143,8 @@ pub(crate) fn router(directory: &Path) -> StoreResult<Router> {
             "/v1/documents/{id}/versions/{ver}/content",
             get(previous_blob),
         )
-        .route("/v1/documents/{id}/stream-ticket", post(stream_ticket))
-        .layer(cors)
-        .with_state(app))
+        .route("/v1/documents/{id}/stream-ticket", post(stream_ticket));
+    Ok(crate::web::mount(router).layer(cors).with_state(app))
 }
 
 async fn health(State(app): State<App>) -> ApiJson<Value> {
