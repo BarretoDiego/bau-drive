@@ -54,6 +54,10 @@ try {
     [path, headers, "json"],
     [path, friendHeaders, "json"],
     [path + "/versions", headers, "json"],
+    ["/v1/folders", headers, "json"],
+    ["/v1/tags", headers, "json"],
+    ["/v1/search?q=acao", headers, "json"],
+    ["/v1/search?q=acao", friendHeaders, "json"],
     [path + "/content", {}, "json"],
     [path + "/content", headers, "body"],
     [path + "/content?download=1", headers, "body"],
@@ -125,6 +129,31 @@ try {
   });
   assert.equal(rebuilt.body, "abcdefghi");
   assert.equal(completed.version.changeNote, "Sesão anterior");
+
+  const folder = await fetch(address + "/v1/folders", {
+    method: "POST",
+    headers: { ...headers, "content-type": "application/json" },
+    body: JSON.stringify({ name: "Leitura / ciência" }),
+  });
+  assert.equal(folder.status, 201);
+  const folderId = (await folder.json()).folder.id;
+  const moved = await fetch(address + path, {
+    method: "PATCH",
+    headers: { ...headers, "content-type": "application/json" },
+    body: JSON.stringify({ name: "Ação revisada.txt", folderId, addTags: ["auditoria"], offlinePinned: true }),
+  });
+  assert.equal(moved.status, 200);
+  assert.equal((await moved.json()).document.folderId, folderId);
+  const query = "/v1/search?q=acao+auditoria";
+  const oldSearch = await legacy.app.inject({ method: "GET", url: query, headers });
+  assert.deepEqual(await (await fetch(address + query, { headers })).json(), oldSearch.json());
+  const restored = await fetch(address + path + "/versions/1/restore", { method: "POST", headers });
+  assert.equal(restored.status, 200);
+  assert.equal((await restored.json()).version.versionNumber, 3);
+  assert.equal((await fetch(address + path, { method: "DELETE", headers })).status, 200);
+  assert.deepEqual((await (await fetch(address + query, { headers })).json()).results, []);
+  assert.equal((await fetch(address + path + "/restore", { method: "POST", headers })).status, 200);
+  assert.equal((await (await fetch(address + query, { headers })).json()).results.length, 1);
 
   const ticketResponse = await fetch(address + path + "/stream-ticket", { method: "POST", headers });
   assert.equal(ticketResponse.status, 200);

@@ -53,12 +53,13 @@ pub(crate) struct DocumentWrite {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct SavedDocument {
-    document: Document,
-    version: Version,
+    pub(crate) document: Document,
+    pub(crate) version: Version,
     deduplicated: bool,
     is_new_version: bool,
-    ocr_job_id: String,
-    redundancy_job_id: String,
+    pub(crate) ocr_job_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    redundancy_job_id: Option<String>,
 }
 
 pub(crate) fn write_document(
@@ -75,7 +76,7 @@ pub(crate) fn write_document(
             return Ok(None);
         }
         let blob = publish_blob(&tx, directory, staged, &write.mime)?;
-        let result = save_version(&tx, device, write, blob, settings)?;
+        let result = save_version(&tx, device, write, blob, Some(settings))?;
         tx.commit()?;
         Ok(Some(result))
     })
@@ -86,7 +87,7 @@ pub(crate) fn save_version(
     device: &Device,
     write: DocumentWrite,
     blob: Blob,
-    settings: &RedundancySettings,
+    settings: Option<&RedundancySettings>,
 ) -> StoreResult<SavedDocument> {
     let now = iso_now();
     let existing: Option<(String, u64)> = if let Some(id) = write.document_id.as_ref() {
@@ -144,16 +145,45 @@ pub(crate) fn save_version(
     reindex_document(conn, &id)?;
 
     let document = documents::document(conn, &id)?.ok_or(StorageError::Inconsistent)?;
-    let saved_version = documents::versions(conn, &id)?
-        .into_iter()
-        .next()
-        .ok_or(StorageError::Inconsistent)?;
-    let ocr_job_id = id_for("ocr");
+    let saved_version =
+        documents::version(conn, &id, version)?.ok_or(StorageError::Inconsistent)?;
+    let ocr_job_id = enqueue_ocr(conn, &id, version, &blob.digest, &write.mime)?;
+    let redundancy_job_id = settings
+        .map(|config| enqueue_redundancy(conn, &id, &blob, config))
+        .transpose()?;
+    Ok(SavedDocument {
+        document,
+        version: saved_version,
+        deduplicated: blob.deduplicated,
+        is_new_version,
+        ocr_job_id,
+        redundancy_job_id,
+    })
+}
+
+pub(crate) fn enqueue_ocr(
+    conn: &Connection,
+    id: &str,
+    version: u64,
+    digest: &str,
+    mime: &str,
+) -> StoreResult<String> {
+    let job = id_for("ocr");
     conn.execute(
         "INSERT INTO ocr_jobs(id,document_id,version_number,sha256,mime_type,created_at,updated_at)
          VALUES(?1,?2,?3,?4,?5,?6,?6)",
-        params![ocr_job_id, id, version, blob.digest, write.mime, now],
+        params![job, id, version, digest, mime, iso_now()],
     )?;
+    Ok(job)
+}
+
+fn enqueue_redundancy(
+    conn: &Connection,
+    id: &str,
+    blob: &Blob,
+    settings: &RedundancySettings,
+) -> StoreResult<String> {
+    let now = iso_now();
     let suffix = if settings.encrypted { ".enc" } else { "" };
     let remote = format!(
         "blobs/{}/{}/{}{suffix}",
@@ -171,14 +201,7 @@ pub(crate) fn save_version(
         params![blob.digest, settings.adapter, remote],
         |row| row.get(0),
     )?;
-    Ok(SavedDocument {
-        document,
-        version: saved_version,
-        deduplicated: blob.deduplicated,
-        is_new_version,
-        ocr_job_id,
-        redundancy_job_id,
-    })
+    Ok(redundancy_job_id)
 }
 
 pub(crate) fn can_upload(
@@ -226,7 +249,12 @@ pub(crate) fn can_upload(
     }))
 }
 
-fn add_manual_tags(conn: &Connection, id: &str, names: &[String], now: &str) -> StoreResult<()> {
+pub(crate) fn add_manual_tags(
+    conn: &Connection,
+    id: &str,
+    names: &[String],
+    now: &str,
+) -> StoreResult<()> {
     const PALETTE: [&str; 6] = [
         "#2563eb", "#059669", "#d97706", "#7c3aed", "#dc2626", "#0891b2",
     ];

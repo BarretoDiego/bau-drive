@@ -1,10 +1,13 @@
 mod auth;
 mod blobs;
 mod db;
+mod document_management;
 mod document_write;
 mod documents;
+mod folders;
 mod http;
 mod resume_http;
+mod search;
 mod stream;
 mod upload_http;
 mod uploads;

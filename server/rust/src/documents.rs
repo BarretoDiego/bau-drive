@@ -16,10 +16,10 @@ pub(crate) struct Document {
     pub(crate) id: String,
     pub(crate) folder_id: Option<String>,
     pub(crate) name: String,
-    mime_type: String,
-    size_bytes: u64,
-    current_version: u64,
-    current_sha256: String,
+    pub(crate) mime_type: String,
+    pub(crate) size_bytes: u64,
+    pub(crate) current_version: u64,
+    pub(crate) current_sha256: String,
     doc_type: String,
     detected_date: Option<String>,
     extracted_entities: Value,
@@ -27,7 +27,7 @@ pub(crate) struct Document {
     ocr_engine: Option<String>,
     ocr_error: Option<String>,
     ocr_text: String,
-    summary: String,
+    pub(crate) summary: String,
     offline_pinned: bool,
     created_by_device: Option<String>,
     created_at: String,
@@ -50,9 +50,9 @@ pub(crate) struct Version {
     id: String,
     document_id: String,
     version_number: u64,
-    sha256: String,
-    size_bytes: u64,
-    mime_type: String,
+    pub(crate) sha256: String,
+    pub(crate) size_bytes: u64,
+    pub(crate) mime_type: String,
     change_note: String,
     created_by_device: Option<String>,
     created_at: String,
@@ -128,8 +128,8 @@ pub(crate) fn document(db: &Connection, id: &str) -> StoreResult<Option<Document
 #[serde(rename_all = "camelCase")]
 pub(crate) struct DocumentFilter {
     folder_id: Option<String>,
-    doc_type: Option<String>,
-    tag: Option<String>,
+    pub(crate) doc_type: Option<String>,
+    pub(crate) tag: Option<String>,
     trashed: Option<String>,
 }
 
@@ -172,7 +172,7 @@ pub(crate) fn list_documents(
             "EXISTS (SELECT 1 FROM document_tags dt JOIN tags t ON t.id=dt.tag_id
                           WHERE dt.document_id=d.id AND t.name=?)",
         );
-        args.push(tag.trim_start_matches('#').to_lowercase());
+        args.push(tag.strip_prefix('#').unwrap_or(tag).to_lowercase());
     }
     let sql = format!(
         "{SELECT_DOCUMENTS} WHERE {} ORDER BY d.updated_at DESC",
@@ -191,27 +191,33 @@ pub(crate) fn list_documents(
     Ok(docs)
 }
 
+const VERSION_FIELDS: &str = "SELECT id,document_id,version_number,sha256,size_bytes,mime_type,change_note,created_by_device,created_at
+    FROM document_versions WHERE document_id=?1";
+
+fn version_row(row: &Row<'_>) -> rusqlite::Result<Version> {
+    Ok(Version {
+        id: row.get(0)?,
+        document_id: row.get(1)?,
+        version_number: row.get(2)?,
+        sha256: row.get(3)?,
+        size_bytes: row.get(4)?,
+        mime_type: row.get(5)?,
+        change_note: row.get(6)?,
+        created_by_device: row.get(7)?,
+        created_at: row.get(8)?,
+    })
+}
+
 pub(crate) fn versions(db: &Connection, id: &str) -> StoreResult<Vec<Version>> {
-    let mut stmt = db.prepare_cached(
-        "SELECT id,document_id,version_number,sha256,size_bytes,mime_type,change_note,created_by_device,created_at
-         FROM document_versions WHERE document_id=?1 ORDER BY version_number DESC",
-    )?;
-    let versions = stmt
-        .query_map([id], |row| {
-            Ok(Version {
-                id: row.get(0)?,
-                document_id: row.get(1)?,
-                version_number: row.get(2)?,
-                sha256: row.get(3)?,
-                size_bytes: row.get(4)?,
-                mime_type: row.get(5)?,
-                change_note: row.get(6)?,
-                created_by_device: row.get(7)?,
-                created_at: row.get(8)?,
-            })
-        })?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    Ok(versions)
+    let mut stmt = db.prepare_cached(&format!("{VERSION_FIELDS} ORDER BY version_number DESC"))?;
+    Ok(stmt
+        .query_map([id], version_row)?
+        .collect::<rusqlite::Result<Vec<_>>>()?)
+}
+
+pub(crate) fn version(db: &Connection, id: &str, ver: u64) -> StoreResult<Option<Version>> {
+    let mut stmt = db.prepare_cached(&format!("{VERSION_FIELDS} AND version_number=?2"))?;
+    Ok(stmt.query_row(params![id, ver], version_row).optional()?)
 }
 
 pub(crate) fn version_blob(

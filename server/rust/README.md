@@ -2,14 +2,15 @@
 
 O candidato usa o SQLite e o armazenamento por SHA-256 do Hub instalado.
 Aceita dispositivos já pareados, respeita o escopo de leitura dos amigos e
-oferece upload direto e retomável, deduplicação, listagem de documentos e versões,
-download por intervalo e autorização por ticket de streaming. Registra os
+oferece upload direto e retomável, deduplicação, pastas, busca
+FTS5 e tags, metadados, histórico de versões, lixeira e restauração, download
+por intervalo e autorização por ticket de streaming. Registra os
 jobs de OCR e redundância no mesmo formato do Hub Node para processamento
 futuro.
 
 Os pontos de entrada de desenvolvimento e implantação continuam apontando
-para o Hub Node. Pareamento completo, OCR e prévia, busca,
-pastas, links públicos, processamento de redundância e a PWA ainda precisam
+para o Hub Node. Pareamento completo, OCR e prévia, links
+públicos, processamento de redundância e a PWA ainda precisam
 de migração para o Rust.
 
 Use uma cópia dos dados e uma porta livre para executar o candidato.

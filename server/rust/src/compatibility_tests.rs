@@ -221,3 +221,60 @@ async fn direct_upload_preserves_version_acl_ticket_and_content_addressing() {
     paired_devices(fixture.path(), false);
     json_call(&app, "GET", &uri, None, None, StatusCode::UNAUTHORIZED).await;
 }
+
+#[tokio::test]
+async fn permanent_purge_preserves_shared_blobs_until_the_last_version_disappears() {
+    let fixture = tempdir().expect("data");
+    paired_devices(fixture.path(), true);
+    let app = router(fixture.path()).expect("router");
+    let mut ids = vec![];
+    for name in ["Primeiro.md", "Segundo.md"] {
+        let saved = json_call(
+            &app,
+            "POST",
+            "/v1/documents/upload",
+            Some(OWNER),
+            Some(json!({"fileName":name,"contentText":"blob fixture"})),
+            StatusCode::CREATED,
+        )
+        .await;
+        ids.push(saved["document"]["id"].as_str().expect("id").to_owned());
+    }
+    let db = Connection::open(fixture.path().join(DB_FILE)).expect("database");
+    let file = db
+        .query_row("SELECT storage_path FROM blobs", [], |row| {
+            row.get::<_, String>(0)
+        })
+        .expect("file");
+    json_call(
+        &app,
+        "DELETE",
+        &format!("/v1/documents/{}?permanent=1", ids[0]),
+        Some(OWNER),
+        None,
+        StatusCode::OK,
+    )
+    .await;
+    assert!(Path::new(&file).is_file());
+    assert_eq!(
+        db.query_row("SELECT ref_count FROM blobs", [], |row| row
+            .get::<_, u64>(0))
+            .expect("retained reference"),
+        1
+    );
+    json_call(
+        &app,
+        "DELETE",
+        &format!("/v1/documents/{}?permanent=1", ids[1]),
+        Some(OWNER),
+        None,
+        StatusCode::OK,
+    )
+    .await;
+    assert!(!Path::new(&file).exists());
+    assert_eq!(
+        db.query_row("SELECT COUNT(*) FROM blobs", [], |row| row.get::<_, u64>(0))
+            .expect("blob count"),
+        0
+    );
+}

@@ -294,7 +294,7 @@ pub(crate) fn complete_session(
             blob.deduplicated = true;
             blob
         };
-        let result = save_version(&tx, device, to_write(&session, tags), blob, settings)?;
+        let result = save_version(&tx, device, to_write(&session, tags), blob, Some(settings))?;
         tx.execute(
             "UPDATE upload_sessions SET status='completed' WHERE id=?1",
             [id],

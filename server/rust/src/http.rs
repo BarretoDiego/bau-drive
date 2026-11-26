@@ -102,8 +102,31 @@ pub(crate) fn router(directory: &Path) -> StoreResult<Router> {
         .route("/healthz", get(health))
         .route("/.well-known/suite-service.json", get(manifest))
         .route("/v1/documents", get(list_documents))
+        .route("/v1/search", get(crate::search::search))
+        .route("/v1/tags", get(crate::search::list_tags))
         .route("/v1/documents/upload", post(direct_upload))
-        .route("/v1/documents/{id}", get(document_detail))
+        .route(
+            "/v1/folders",
+            get(crate::folders::list_folders).post(crate::folders::create_folder),
+        )
+        .route(
+            "/v1/documents/{id}",
+            get(document_detail)
+                .patch(crate::document_management::patch_document)
+                .delete(crate::document_management::delete_document),
+        )
+        .route(
+            "/v1/documents/{id}/restore",
+            post(crate::document_management::restore_document),
+        )
+        .route(
+            "/v1/documents/{id}/versions/{ver}/restore",
+            post(crate::document_management::restore_version),
+        )
+        .route(
+            "/v1/documents/{id}/ocr/reprocess",
+            post(crate::document_management::reprocess_ocr),
+        )
         .route("/v1/documents/{id}/versions", get(document_versions))
         .route("/v1/documents/{id}/content", get(current_blob))
         .route(
@@ -377,7 +400,7 @@ impl ApiError {
         }
     }
 
-    pub(crate) fn not_found(code: &'static str) -> Self {
+    pub(crate) fn not_found(code: impl Into<String>) -> Self {
         Self::new(StatusCode::NOT_FOUND, code)
     }
 
