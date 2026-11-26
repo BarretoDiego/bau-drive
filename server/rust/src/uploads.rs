@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 
 use crate::{
     auth::Device,
-    blobs::{find_blob, publish_blob, stage_blob},
+    blobs::{StagedBlob, find_blob, publish_blob, stage_blob},
     db::{Database, StorageError, StoreResult},
     document_write::{DocumentWrite, SavedDocument, can_upload, save_version},
     http::{ApiError, ApiResult},
@@ -267,7 +267,23 @@ pub(crate) fn complete_session(
         }
     };
 
-    let result = db.write_sync(|conn| {
+    let result = complete_staged(db, directory, device, id, tags, settings, staged)?;
+    if result.is_ok() {
+        let _ = fs::remove_file(initial.temp_path);
+    }
+    Ok(result)
+}
+
+fn complete_staged(
+    db: &Database,
+    directory: &Path,
+    device: &Device,
+    id: &str,
+    tags: Vec<String>,
+    settings: &RedundancySettings,
+    staged: Option<StagedBlob>,
+) -> StoreResult<ApiResult<SavedDocument>> {
+    db.write_sync(|conn| {
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let session = match authorized_session(&tx, device, id)?.and_then(require_open) {
             Ok(session) => session,
@@ -276,6 +292,12 @@ pub(crate) fn complete_session(
         let blob = if let Some(staged) = staged {
             publish_blob(&tx, directory, staged, &session.mime_type)?
         } else {
+            if session.received_bytes != 0 {
+                return Ok(Err(ApiError::new(
+                    StatusCode::CONFLICT,
+                    "upload_changed_retry",
+                )));
+            }
             let Some(digest) = session.expected_sha256.as_deref() else {
                 return Err(StorageError::Inconsistent);
             };
@@ -308,11 +330,7 @@ pub(crate) fn complete_session(
         )?;
         tx.commit()?;
         Ok(Ok(result))
-    })?;
-    if result.is_ok() {
-        let _ = fs::remove_file(initial.temp_path);
-    }
-    Ok(result)
+    })
 }
 
 fn require_open(session: UploadSession) -> ApiResult<UploadSession> {
@@ -323,4 +341,79 @@ fn require_open(session: UploadSession) -> ApiResult<UploadSession> {
         ));
     }
     Ok(session)
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::response::IntoResponse;
+
+    use super::*;
+    use crate::{document_write::write_document, redundancy::Redundancy};
+
+    #[test]
+    fn instant_completion_rechecks_a_concurrently_advanced_session() {
+        let data = tempfile::tempdir().unwrap();
+        let db = Database::open(data.path()).unwrap();
+        let directory = data.path().join("blobs");
+        let owner = Device {
+            id: "fixture-owner".to_owned(),
+            role: "owner".to_owned(),
+            name: String::new(),
+            platform: String::new(),
+            token_hash: String::new(),
+            friend_label: None,
+            created_at: String::new(),
+            last_seen_at: String::new(),
+        };
+        let config = Redundancy::from_environment().config().unwrap();
+        let contents = b"abcdef";
+        let file = |name: &str| DocumentWrite {
+            file_name: name.to_owned(),
+            mime: "application/octet-stream".to_owned(),
+            folder_id: None,
+            document_id: None,
+            change_note: None,
+            tags: Vec::new(),
+        };
+        let staged = stage_blob(&directory, contents.as_slice(), None).unwrap();
+        let seeded = write_document(&db, &directory, &owner, file("first.bin"), staged, &config)
+            .unwrap()
+            .unwrap();
+        let session = add_session(
+            &db,
+            &data.path().join("uploads"),
+            &owner,
+            SessionInput {
+                write: file("second.bin"),
+                total: contents.len() as u64,
+                expected: Some(seeded.version.sha256),
+            },
+        )
+        .unwrap()
+        .unwrap();
+        assert!(session.instant_dedup_available);
+        assert_eq!(session.received_bytes, 0);
+
+        append_chunk(&db, &owner, &session.id, 0, b"abc")
+            .unwrap()
+            .unwrap();
+        let result =
+            complete_staged(&db, &directory, &owner, &session.id, vec![], &config, None).unwrap();
+        let Err(failure) = result else {
+            panic!("dedup committed over received upload data")
+        };
+        assert_eq!(failure.into_response().status(), StatusCode::CONFLICT);
+        assert!(session.temp_path.is_file());
+        assert_eq!(fs::read(&session.temp_path).unwrap(), b"abc");
+
+        append_chunk(&db, &owner, &session.id, 3, b"def")
+            .unwrap()
+            .unwrap();
+        assert!(
+            complete_session(&db, &directory, &owner, &session.id, vec![], &config)
+                .unwrap()
+                .is_ok()
+        );
+        assert!(!session.temp_path.exists());
+    }
 }

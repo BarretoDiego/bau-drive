@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -60,6 +60,14 @@ try {
   await new Promise((resolve) => network.close(resolve));
   const address = `http://127.0.0.1:${port}`;
   const env = { ...process.env, ARQUIVOTECA_OCR_ENABLED: "false", ARQUIVOTECA_DEMO_MODE: "false", ARQUIVOTECA_REDUNDANCY_ENABLED: "false", ARQUIVOTECA_REDUNDANCY_ADAPTER: "dry_run", ARQUIVOTECA_DATA_DIR: directory, ARQUIVOTECA_HOST: "127.0.0.1", ARQUIVOTECA_PORT: String(port) };
+  if (process.env.BAU_TEST_RCLONE === "1") {
+    env.RCLONE_CONFIG = join(directory, "rclone.conf");
+    const password = execFileSync("rclone", ["obscure", "fixture-password"], { env, encoding: "utf8" }).trim();
+    writeFileSync(env.RCLONE_CONFIG, [
+      "[fixture_local]", "type = local", "", "[fixture_crypt]", "type = crypt",
+      "remote = fixture_local:" + join(directory, "encrypted"), "password = " + password, "",
+    ].join("\n"), { mode: 0o600 });
+  }
   service = spawn(new URL("../server/rust/target/release/baud", import.meta.url).pathname, [], {
     env, stdio: "inherit",
   });
@@ -174,6 +182,31 @@ try {
   assert.equal(rebuilt.body, "abcdefghi");
   assert.equal(completed.version.changeNote, "Sesão anterior");
 
+  const encoded = { ...headers, "content-type": "application/json" };
+  const uploadPadded = await fetch(address + "/v1/documents/upload", {
+    method: "POST", headers: encoded,
+    body: JSON.stringify({ fileName: "URL-safe.bin", contentBase64: "_w==" }),
+  });
+  assert.equal(uploadPadded.status, 201);
+  const directId = (await uploadPadded.json()).document.id;
+  assert.deepEqual(Buffer.from(await (await fetch(address + "/v1/documents/" + directId + "/content", { headers })).arrayBuffer()), Buffer.from([0xff]));
+
+  const resumedPadded = await fetch(address + "/v1/uploads", {
+    method: "POST", headers: encoded,
+    body: JSON.stringify({ fileName: "URL-safe retomado.bin", totalSize: 1 }),
+  });
+  assert.equal(resumedPadded.status, 201);
+  const resumedPaddedPath = address + "/v1/uploads/" + (await resumedPadded.json()).session.id;
+  const paddedChunk = await fetch(resumedPaddedPath, {
+    method: "PATCH", headers: { ...encoded, "upload-offset": "0" },
+    body: JSON.stringify({ chunkBase64: "_w==" }),
+  });
+  assert.equal(paddedChunk.status, 200);
+  const completedPadded = await fetch(resumedPaddedPath + "/complete", { method: "POST", headers });
+  assert.equal(completedPadded.status, 201);
+  const resumedId = (await completedPadded.json()).document.id;
+  assert.deepEqual(Buffer.from(await (await fetch(address + "/v1/documents/" + resumedId + "/content", { headers })).arrayBuffer()), Buffer.from([0xff]));
+
   const folder = await fetch(address + "/v1/folders", {
     method: "POST",
     headers: { ...headers, "content-type": "application/json" },
@@ -199,7 +232,6 @@ try {
   assert.equal((await fetch(address + path + "/restore", { method: "POST", headers })).status, 200);
   assert.equal((await (await fetch(address + query, { headers })).json()).results.length, 1);
 
-  const encoded = { ...headers, "content-type": "application/json" };
   const start = (urls, fp) => fetch(address + "/v1/admin/pair/start", {
     method: "POST", headers: encoded, body: JSON.stringify({ name: "Baú Fixture", urls, fp }),
   });
@@ -323,6 +355,27 @@ try {
   assert.ok(redundancyReport.counts.synced >= 3);
   const legacyRedundancy = await legacy.app.inject({ method: "GET", url: "/v1/redundancy/status", headers });
   assert.deepEqual(legacyRedundancy.json().counts, redundancyReport.counts);
+
+  if (process.env.BAU_TEST_RCLONE === "1") {
+    const configureCrypt = await fetch(address + "/v1/redundancy/config", {
+      method: "PATCH", headers: encoded,
+      body: JSON.stringify({ adapter: "rclone", remote: "fixture_crypt:", dryRun: false, encrypted: true }),
+    });
+    assert.equal(configureCrypt.status, 200);
+    let copies;
+    for (let index = 0; index < 200; index++) {
+      copies = (await (await fetch(address + "/v1/redundancy/status", { headers })).json())
+        .jobs.filter((job) => job.adapter === "rclone");
+      if (copies.length && copies.every((job) => ["synced", "failed"].includes(job.status))) break;
+      await setTimeout(50);
+    }
+    assert.ok(copies?.length > 0);
+    assert.ok(copies.every((job) => job.status === "synced"), JSON.stringify(copies));
+    const copy = copies.find((job) => job.sha256 === seeded.json().version.sha256);
+    assert.ok(copy);
+    assert.equal(execFileSync("rclone", ["cat", "fixture_crypt:/" + copy.remotePath], { env, encoding: "utf8" }), "documento legado");
+    assert.ok(!existsSync(join(directory, "encrypted", copy.remotePath)));
+  }
 
   const stopped = once(service, "exit");
   service.kill("SIGTERM");

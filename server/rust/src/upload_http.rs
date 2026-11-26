@@ -152,6 +152,7 @@ pub(crate) fn decode_base64(encoded: &str) -> ApiResult<Vec<u8>> {
     general_purpose::STANDARD
         .decode(&clean)
         .or_else(|_| general_purpose::STANDARD_NO_PAD.decode(&clean))
+        .or_else(|_| general_purpose::URL_SAFE.decode(&clean))
         .or_else(|_| general_purpose::URL_SAFE_NO_PAD.decode(&clean))
         .map_err(|_| ApiError::new(StatusCode::BAD_REQUEST, "invalid_base64"))
 }
