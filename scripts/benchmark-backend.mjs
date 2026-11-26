@@ -37,10 +37,11 @@ try {
 
 const workloads = [
   ["health", "/healthz", {}, 100, 8],
-  ["list", "/v1/documents?limit=60", headers, 80, 8],
+  ["list", "/v1/documents", headers, 80, 8],
   ["search", "/v1/search?q=contrato&limit=30", headers, 80, 8],
   ["range", `/v1/documents/${documentId}/content`, { ...headers, range: "bytes=0-1048575" }, 64, 8],
 ];
+const reference = new Map();
 const runners = {
   Node: [process.execPath, ["server/dist/index.js"]],
   Rust: ["server/rust/target/release/baud", []],
@@ -79,6 +80,19 @@ try {
         const rows = [];
         for (const [operation, path, requestHeaders, count, concurrency] of workloads) {
           const url = address + path;
+          if (operation === "list" || operation === "search") {
+            const response = await fetch(url, { headers: requestHeaders });
+            assert.equal(response.status, 200);
+            const payload = await response.json();
+            const ids = (operation === "list" ? payload.documents : payload.results.map(({ document }) => document))
+              .map(({ id }) => id).sort();
+            assert.equal(ids.length, operation === "list" ? drafts.length + 1 : 30);
+            if (reference.has(operation)) {
+              assert.deepEqual(ids, reference.get(operation), operation);
+            } else {
+              reference.set(operation, ids);
+            }
+          }
           await Promise.all(Array.from({ length: concurrency }, () => request(url, requestHeaders)));
           const started = performance.now();
           const durations = (await Promise.all(Array.from({ length: concurrency }, async (_, lane) => {
