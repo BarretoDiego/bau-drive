@@ -4,6 +4,7 @@ mobile/node_modules/
 
 # Build outputs
 server/dist/
+server/rust/target/
 web/dist/
 mobile/.expo/
 mobile/dist/
