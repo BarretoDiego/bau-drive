@@ -8,6 +8,7 @@ mod folders;
 mod http;
 mod pairing;
 mod pairing_http;
+mod preview;
 mod resume_http;
 mod search;
 mod shares;

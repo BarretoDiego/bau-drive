@@ -11,6 +11,28 @@ import { loadConfig } from "../server/src/config.ts";
 import { PairingManager, computeVerificationCode } from "../server/src/pairing.ts";
 import { parsePairingUri } from "../shared/routes.mjs";
 
+function buildMinimalPdfWithText(text) {
+  const escaped = text.replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
+  const contentStream = `BT /F1 12 Tf 40 700 Td (${escaped}) Tj ET`;
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 900 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+    `<< /Length ${Buffer.byteLength(contentStream, "latin1")} >>\nstream\n${contentStream}\nendstream`,
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+  ];
+  let pdf = "%PDF-1.4\n";
+  const offsets = objects.map((object, i) => {
+    const offset = Buffer.byteLength(pdf, "latin1");
+    pdf += `${i + 1} 0 obj\n${object}\nendobj\n`;
+    return `${String(offset).padStart(10, "0")} 00000 n \n`;
+  });
+  const xref = Buffer.byteLength(pdf, "latin1");
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.join("")}`;
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(pdf, "latin1");
+}
+
 const directory = mkdtempSync(join(tmpdir(), "baud-parity-"));
 const legacy = await createArquivotecaServer(loadConfig({
   dataDir: directory, ocrEnabled: false, redundancyEnabled: false,
@@ -201,6 +223,20 @@ try {
   assert.equal((await fetch(address + "/v1/pair", {
     headers: { authorization: "Bearer " + received.token },
   })).status, 401);
+
+  const legacyPdf = await legacy.app.inject({
+    method: "POST", url: "/v1/documents/upload", headers,
+    payload: { fileName: "Preview.pdf", mimeType: "application/pdf",
+      contentBase64: buildMinimalPdfWithText("Nota fiscal de teste").toString("base64") },
+  });
+  assert.equal(legacyPdf.statusCode, 201, legacyPdf.body);
+  const pdfUrl = "/v1/documents/" + legacyPdf.json().document.id + "/preview/";
+  for (const page of ["1", "2", "0", "1?version=7"]) {
+    const legacyPreview = await legacy.app.inject({ method: "GET", url: pdfUrl + page, headers });
+    const rustPreview = await fetch(address + pdfUrl + page, { headers });
+    assert.equal(rustPreview.status, legacyPreview.statusCode, page);
+    assert.deepEqual(Buffer.from(await rustPreview.arrayBuffer()), legacyPreview.rawPayload, page);
+  }
 
   const sharePayload = {
     targetType: "document", targetId: document.id, kind: "temp_link",
