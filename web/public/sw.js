@@ -1,5 +1,5 @@
-const SHELL_CACHE = "arquivoteca-shell-v3";
-const SHELL = ["/", "/index.html", "/manifest.webmanifest", "/icon.svg"];
+const SHELL_CACHE = "arquivoteca-shell-v4";
+const SHELL = ["/", "/index.html", "/manifest.webmanifest", "/icon-192.png", "/apple-touch-icon.png"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
