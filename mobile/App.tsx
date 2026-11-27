@@ -5,10 +5,10 @@ import * as FileSystem from "expo-file-system";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  ActivityIndicator, FlatList, Image, Linking, Modal, Pressable, SafeAreaView,
+  ActivityIndicator, FlatList, Image, Linking, Modal, Pressable,
   ScrollView, StyleSheet, Text, TextInput, View,
 } from "react-native";
-import { SafeAreaProvider } from "react-native-safe-area-context";
+import { initialWindowMetrics, SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import {
   Client, InterruptedUpload, connectManually, forgetSession, loadSession, pairDevice, previewOfflinePdf,
   type DocumentItem, type Folder, type LocalFile, type Session,
@@ -57,8 +57,7 @@ function CameraDialog({ mode, onCancel, onQr, onCapture }: {
       accepted.current = false;
     }
   }
-  return <Modal animationType="slide" onRequestClose={onCancel}>
-    <SafeAreaView style={styles.screen}>
+  return <ScreenModal onClose={onCancel}>
       <View style={styles.body}>
         <Text style={styles.heading}>{mode === "qr" ? "Ler convite" : "Digitalizar documento"}</Text>
         <Text style={styles.muted}>{mode === "qr" ? "Enquadre o QR Code do Homelab." : "Enquadre a página com luz uniforme."}</Text>
@@ -75,8 +74,24 @@ function CameraDialog({ mode, onCancel, onQr, onCapture }: {
         {error ? <Text style={styles.error}>{error}</Text> : null}
         <Action title="Voltar" onPress={onCancel} />
       </View>
-    </SafeAreaView>
-  </Modal>;
+  </ScreenModal>;
+}
+
+function ScreenModal({ children, onClose, visible = true }: {
+  children: ReactNode;
+  onClose: () => void;
+  visible?: boolean;
+}) {
+  return (
+    <Modal animationType="slide" visible={visible} onRequestClose={onClose} statusBarTranslucent>
+      <SafeAreaProvider>
+        <SafeAreaView style={styles.screen}>
+          <StatusBar style="light" translucent backgroundColor="transparent" />
+          {children}
+        </SafeAreaView>
+      </SafeAreaProvider>
+    </Modal>
+  );
 }
 
 function message(error: unknown) {
@@ -140,8 +155,7 @@ function DocumentView({ doc, client, cached, onClose, onOffline }: {
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [cached, client, doc, page, pdf]);
-  return <Modal animationType="slide" onRequestClose={onClose}>
-    <SafeAreaView style={styles.screen}>
+  return <ScreenModal onClose={onClose}>
       <ScrollView contentContainerStyle={styles.body}>
         <Action title="Voltar aos arquivos" onPress={onClose} />
         <Text style={styles.heading}>{doc.name}</Text>
@@ -163,8 +177,7 @@ function DocumentView({ doc, client, cached, onClose, onOffline }: {
         {preview.text !== undefined && (/\.md$/i.test(doc.name) || doc.mimeType === "text/markdown"
           ? <Markdown text={preview.text} /> : <Text selectable style={styles.label}>{preview.text}</Text>)}
       </ScrollView>
-    </SafeAreaView>
-  </Modal>;
+  </ScreenModal>;
 }
 
 function Arquivoteca() {
@@ -398,27 +411,27 @@ function Arquivoteca() {
   </View>;
 
   return <SafeAreaView style={styles.screen}>
-    <StatusBar style="light" />
+    <StatusBar style="light" translucent backgroundColor="transparent" />
     {screen}
     {camera && <CameraDialog mode={camera} onCancel={() => setCamera(null)} onQr={(uri) => { setCamera(null); pair(uri); }}
       onCapture={(file) => { setCamera(null); void perform(() => upload(file, folderId)); }} />}
     {selected && <DocumentView key={selected.id} doc={selected} client={client} onClose={() => setSelected(null)}
       cached={offline.find((entry) => entry.document.id === selected.id)} onOffline={() => toggleOffline(selected)} />}
-    <Modal visible={about} animationType="slide" onRequestClose={() => setAbout(false)}>
-      <SafeAreaView style={styles.screen}><View style={styles.body}>
+    <ScreenModal visible={about} onClose={() => setAbout(false)}>
+      <View style={styles.body}>
         <Text style={styles.heading}>Sobre e licenças</Text>
         <Text style={styles.label}>Arquivoteca · GNU AGPL-3.0-or-later</Text>
         {Object.entries({ "Código-fonte": "", "Licenças de terceiros": "/blob/main/THIRD-PARTY-NOTICES.md",
           "Privacidade": "/blob/main/PRIVACY_POLICY.md" }).map(([name, path]) =>
           <Action key={name} title={name} onPress={() => void Linking.openURL(`https://github.com/BarretoDiego/arquivoteca${path}`)} />)}
         <Action title="Fechar" onPress={() => setAbout(false)} />
-      </View></SafeAreaView>
-    </Modal>
+      </View>
+    </ScreenModal>
   </SafeAreaView>;
 }
 
 export default function App() {
-  return <SafeAreaProvider><Arquivoteca /></SafeAreaProvider>;
+  return <SafeAreaProvider initialMetrics={initialWindowMetrics}><Arquivoteca /></SafeAreaProvider>;
 }
 
 const styles = StyleSheet.create({
