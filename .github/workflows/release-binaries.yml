@@ -57,8 +57,47 @@ jobs:
           name: bau-drive-${{ matrix.target }}
           path: dist/bau-drive-${{ matrix.target }}.*
 
-  release:
+  package-macos-dmg:
+    name: Package macOS DMG
     needs: build
+    runs-on: macos-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: bau-drive-macos-arm64
+          path: in
+
+      - name: Build .app bundle and DMG
+        run: |
+          mkdir -p stage/"Bau Drive.app/Contents/MacOS" stage/"Bau Drive.app/Contents/Resources"
+          tar -xzf "in/bau-drive-macos-arm64.tar.gz" -C stage/"Bau Drive.app/Contents/MacOS"
+          chmod +x stage/"Bau Drive.app/Contents/MacOS/bau-drive"
+          cat > stage/"Bau Drive.app/Contents/Info.plist" <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleName</key><string>Bau Drive</string>
+            <key>CFBundleDisplayName</key><string>Bau Drive</string>
+            <key>CFBundleIdentifier</key><string>org.selfstream.bau-drive</string>
+            <key>CFBundleExecutable</key><string>bau-drive</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>CFBundleShortVersionString</key><string>1.0.0</string>
+            <key>LSMinimumSystemVersion</key><string>13.0</string>
+          </dict>
+          </plist>
+          PLIST
+          ln -s /Applications stage/Applications
+          mkdir -p out
+          hdiutil create -volname "Bau Drive" -srcfolder stage -ov -format UDZO "out/bau-drive-macos.dmg"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bau-drive-macos-dmg
+          path: out/bau-drive-macos.dmg
+
+  release:
+    needs: [build, package-macos-dmg]
     if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
