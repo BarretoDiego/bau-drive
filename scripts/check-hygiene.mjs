@@ -7,7 +7,7 @@ const paths = execFileSync("git", ["ls-files", "--cached", "--others", "--exclud
   encoding: "utf8",
 }).split("\0");
 const forbidden = [
-  /seu-homelab\.tail[0-9a-z]+\.ts\.net|sua-tailnet\.ts\.net/i,
+  /meu-homelab\.tail[0-9a-z]+\.ts\.net|tail12345\.ts\.net/i,
   /tskey-(?:auth|api|client)-[\w-]{12,}|gh[pousr]_[a-z0-9]{20,}/i,
   /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/,
 ];
