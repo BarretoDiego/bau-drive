@@ -1,0 +1,79 @@
+name: Release Binaries (macOS, Windows, Linux)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: macos-arm64
+            os: macos-latest
+            ext: ""
+            archive: tar.gz
+          - target: linux-amd64
+            os: ubuntu-latest
+            ext: ""
+            archive: tar.gz
+          - target: windows-amd64
+            os: windows-latest
+            ext: ".exe"
+            archive: zip
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Build release binary
+        working-directory: server/rust
+        shell: bash
+        run: |
+          cargo build --release
+          mkdir -p "$GITHUB_WORKSPACE/dist/bau-drive-${{ matrix.target }}"
+          cp "target/release/baud${{ matrix.ext }}" "$GITHUB_WORKSPACE/dist/bau-drive-${{ matrix.target }}/bau-drive${{ matrix.ext }}"
+
+      - name: Package archive
+        working-directory: ${{ github.workspace }}/dist
+        shell: bash
+        run: |
+          if [ "${{ matrix.archive }}" = "zip" ]; then
+            7z a "bau-drive-${{ matrix.target }}.zip" "./bau-drive-${{ matrix.target }}/*"
+          else
+            tar -czf "bau-drive-${{ matrix.target }}.tar.gz" -C "bau-drive-${{ matrix.target }}" .
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bau-drive-${{ matrix.target }}
+          path: dist/bau-drive-${{ matrix.target }}.*
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS
+        working-directory: artifacts
+        run: sha256sum * > SHA256SUMS.txt
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/*
+          generate_release_notes: true
